@@ -1,3 +1,6 @@
+import { judgmentParagraphAnchors } from './judgment-paragraphs.js';
+import { articleCitationTokens } from './article-citations.js';
+import { articleParagraphTargets } from './data/article-paragraph-targets.generated.js';
 import { articleExpansion } from './data/article-expansion.generated.js';
 import { authorProfile, correctionsEmail, editorialPolicySections } from './data/publication.js';
 import { jsonLd, pageGraph } from './seo.js';
@@ -234,9 +237,9 @@ const judgmentSectionIds = {
   Judgment_Heading: "judgment",
 };
 
-function renderJudgmentBlocks(blocks, {paragraphPrefix = "karol-p"} = {}) {
+function renderJudgmentBlocks(blocks, {paragraphPrefix = "karol-p", extendedNumbering = false} = {}) {
   const usedIds = new Set();
-  const paragraphOccurrences = new Map();
+  const paragraphAnchors = judgmentParagraphAnchors(blocks, paragraphPrefix, {extendedNumbering});
   const footnoteBacklinks = new Map(blocks.flatMap(block => (block.footnoteReferences || []).map(reference => [reference.targetId, reference.backlinkId])));
   const renderText = (block, start = 0) => {
     const references = [...(block.footnoteReferences || [])].sort((a, b) => a.offset - b.offset);
@@ -287,12 +290,8 @@ function renderJudgmentBlocks(blocks, {paragraphPrefix = "karol-p"} = {}) {
     };
 
     if (start === 0 && block.paragraphMarker && block.text.startsWith(block.paragraphMarker)) {
-      const mainOpinionNumber = block.className === "Judgement_L1" && /^(\d+)\.$/u.exec(block.paragraphMarker)?.[1];
-      const occurrence = mainOpinionNumber ? (paragraphOccurrences.get(mainOpinionNumber) || 0) + 1 : 0;
-      if (mainOpinionNumber) paragraphOccurrences.set(mainOpinionNumber, occurrence);
-      const paragraphAnchor = mainOpinionNumber
-        ? ` id="${paragraphPrefix}-${mainOpinionNumber}${occurrence > 1 ? `-${occurrence}` : ''}" tabindex="-1"`
-        : "";
+      const anchor = paragraphAnchors.get(block);
+      const paragraphAnchor = anchor ? ` id="${anchor.id}" tabindex="-1"` : "";
       return `<span${paragraphAnchor} class="judgment-paragraph-number">${escapeHtml(block.paragraphMarker)}</span> ${renderRange(block.paragraphMarker.length)}`;
     }
     return renderRange(start);
@@ -886,6 +885,10 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
     }), 404, "noindex, nofollow");
   }
 
+  const companionArticle = articleExpansion.find(article =>
+    article.judgmentId && article.judgmentId === record.public_id
+    && article.judgmentPath === judgmentPath(record)
+  );
   const judges = judgesResult.results || [];
   const assets = assetsResult.results || [];
   const isPublished = record.content_status === "published";
@@ -953,12 +956,13 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
           ${hasPdf ? `<a class="reading-action" href="/judgments/pdf/${record.public_id}" download>Download PDF</a>` : bodyDocument ? '<a class="reading-action" href="#original-text">Read judgment</a>' : ''}
           <div class="detail-citations" role="group" aria-label="Citations"><span>${escapeHtml(record.scr_citation)}</span><span>${escapeHtml(record.neutral_citation)}</span><time datetime="${escapeHtml(record.decision_date_iso)}">${escapeHtml(formatDate(record.decision_date_iso))}</time></div>
           ${bodyStatus}
+          ${companionArticle ? `<p class="article-review-link"><a href="${escapeHtml(companionArticle.proposed_article_path)}">Read the explainer</a></p>` : ''}
           ${articleReview && articleDrafts.some(a=>a.id===record.public_id) ? `<p class="article-review-link"><a href="${escapeHtml(articleDrafts.find(a=>a.id===record.public_id).proposed_article_path)}">Read the draft explainer for this judgment</a> · Editorial review pending</p>` : ""}
         </header>
         <div class="reading-desk-grid">
           <div class="desk-navigation">${bodyDocument ? judgmentContents(bodyDocument.blocks) : ''}${articleReview && record.public_id === "417b8667" ? '<a class="back-to-results" href="#kptcl-concurrence">Separate concurrence · official PDF guide</a>' : ''}</div>
           <section id="original-text" class="desk-document" aria-label="Original SCR text" tabindex="-1">
-            ${bodyDocument ? `<section class="judgment-reading" aria-label="Judgment text">${renderJudgmentBlocks(readingBlocks, {paragraphPrefix: record.source_citation_year === 2025 ? "p" : "karol-p"})}</section>` : `<section class="content-notice" aria-labelledby="text-status-title"><h2 id="text-status-title">Full judgment text is being verified.</h2><p>This page contains source metadata only. The original text is withheld until its source identity and fidelity are verified.</p></section>`}
+            ${bodyDocument ? `<section class="judgment-reading" aria-label="Judgment text">${renderJudgmentBlocks(readingBlocks, {paragraphPrefix: record.source_citation_year === 2025 ? "p" : "karol-p", extendedNumbering: Boolean(companionArticle)})}</section>` : `<section class="content-notice" aria-labelledby="text-status-title"><h2 id="text-status-title">Full judgment text is being verified.</h2><p>This page contains source metadata only. The original text is withheld until its source identity and fidelity are verified.</p></section>`}
             ${articleReview && record.public_id === "417b8667" ? kptclConcurrenceSupplement() : ""}
           </section>
           <aside class="record-panel" aria-labelledby="record-title">
@@ -1367,11 +1371,25 @@ function editorialArtwork(article, thumbnail = false, caseName = '', eager = fal
   return `<figure class="${thumbnail ? 'article-artwork-thumbnail' : 'article-artwork'}"><img src="${editorialArtworkPath(article.id)}" width="720" height="480" alt="${thumbnail ? '' : escapeHtml(article.alt)}" decoding="async"${thumbnail && !eager ? ' loading="lazy"' : ''}${eager ? ' fetchpriority="high"' : ''}>${thumbnail ? '' : `<figcaption><span class="article-artwork-case">${escapeHtml(caseName)}</span></figcaption>`}</figure>`;
 }
 
-function editorialProse(value) {
+function editorialProse(value, article) {
+  const targets = article?.judgmentPath ? articleParagraphTargets[article.id] : null;
+  const renderText = (prose) => {
+    if (!targets) return escapeHtml(prose);
+    let offset = 0;
+    let linked = '';
+    for (const token of articleCitationTokens(prose)) {
+      if (!Object.hasOwn(targets, token.label)) continue;
+      const target = `${article.judgmentPath}#${targets[token.label]}`;
+      linked += escapeHtml(prose.slice(offset, token.start));
+      linked += `<a class="article-paragraph-reference" href="${escapeHtml(target)}" aria-label="Judgment paragraph ${escapeHtml(token.label)}">${escapeHtml(token.text)}</a>`;
+      offset = token.start + token.text.length;
+    }
+    return linked + escapeHtml(prose.slice(offset));
+  };
   let html = '';
   let offset = 0;
   for (const match of value.matchAll(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g)) {
-    html += escapeHtml(value.slice(offset, match.index));
+    html += renderText(value.slice(offset, match.index));
     const [, label, href, bold, emphasis] = match;
     if (href) {
       const link = new URL(href);
@@ -1382,7 +1400,7 @@ function editorialProse(value) {
     }
     offset = match.index + match[0].length;
   }
-  return html + escapeHtml(value.slice(offset));
+  return html + renderText(value.slice(offset));
 }
 
 function articleListCard({ path, title, date, citations, description, artwork, featured, heading = 'h2' }) {
@@ -1453,9 +1471,9 @@ function expansionArticleDetail(url, article, index) {
     const draft = index[position + offset];
     return draft && { title: draft.title, proposed_article_path: `/articles/${draft.id}` };
   };
-  const paragraph = (block) => `<p>${editorialProse(block)}</p>`;
+  const paragraph = (block) => `<p>${editorialProse(block, article)}</p>`;
   const content = articleReader({
-    title: article.title, caseName, summary: editorialProse(article.lead),
+    title: article.title, caseName, summary: editorialProse(article.lead, article),
     byline: `<p>Published <time datetime="${article.published_at}">${escapeHtml(formatDate(article.published_at))}</time></p>`,
     body: editorialArtwork(article, false, caseName) + body.map((block) => typeof block === 'string'
       ? paragraph(block)

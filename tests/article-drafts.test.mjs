@@ -113,3 +113,36 @@ test('the 56 expansion articles have public routes, unique OG artwork and privac
  }
  assert.equal(images.size,56);
 });
+
+test('expansion citations link only verified paragraph labels and preserve privacy', async () => {
+ const origin = 'https://thelegalchronicles.com';
+ const {articleExpansion} = await import('../src/data/article-expansion.generated.js');
+ const {articleParagraphTargets} = await import('../src/data/article-paragraph-targets.generated.js');
+ const {articleCitationTokens} = await import('../src/article-citations.js');
+ const {judgmentParagraphAnchors} = await import('../src/judgment-paragraphs.js');
+ const blocks = [['L1','110.'],['L2','i.'],['L2','iii.'],['L2','110.4.'],['L1','111)']]
+  .map(([c,marker])=>({className:'Judgement_'+c,paragraphMarker:marker,text:marker+' Example'}));
+ assert.deepEqual([...judgmentParagraphAnchors(blocks,'karol-p',{extendedNumbering:true}).values()].map(a=>a.label),
+  ['110','110(i)','110(iii)','110.4','111']);
+ assert.deepEqual(articleCitationTokens('(13 October order, paras. 1–12.)'), []);
+ assert.deepEqual(articleCitationTokens('(Para. 110(i)–(iii).)').map(t=>t.label), ['110(i)','110(iii)']);
+ let count = 0;
+ for (const article of articleExpansion) {
+  const response = await worker.fetch(new Request(origin+article.proposed_article_path), {});
+  const html = await response.text();
+  const matches = [...html.matchAll(/class="article-paragraph-reference" href="([^"]+)"/g)].map(m=>m[1]);
+  if (!article.judgmentPath) {
+   assert.equal(matches.length, 0, article.id);
+   continue;
+  }
+  const expected = [article.lead,...article.body].flatMap(articleCitationTokens).map(({label}) => {
+   const anchor = articleParagraphTargets[article.id][label];
+   assert.ok(anchor, article.id+' paragraph '+label);
+   return article.judgmentPath+'#'+anchor;
+  });
+  assert.equal(matches.length,expected.length,article.id);
+  assert.deepEqual(matches,expected,article.id);
+  count += matches.length;
+ }
+ assert.equal(count,271);
+});
