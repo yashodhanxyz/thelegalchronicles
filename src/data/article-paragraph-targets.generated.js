@@ -321,5 +321,197 @@ export const articleParagraphTargets = {
     "8": "karol-p-8",
     "11": "karol-p-11",
     "3.1": "karol-p-3-sub-1"
+  },
+  "2026-insc-1222": {
+    "1": "karol-p-1",
+    "5": "karol-p-5",
+    "33": "karol-p-33",
+    "34": "karol-p-34",
+    "35": "karol-p-35",
+    "38": "karol-p-38",
+    "40": "karol-p-40"
+  },
+  "2026-insc-1218": {
+    "3": "karol-p-3",
+    "10": "karol-p-10",
+    "37": "karol-p-37",
+    "40": "karol-p-40",
+    "43": "karol-p-43",
+    "44": "karol-p-44",
+    "45": "karol-p-45",
+    "48": "karol-p-48",
+    "49": "karol-p-49",
+    "50": "karol-p-50",
+    "51": "karol-p-51"
+  },
+  "2026-insc-1216": {
+    "2": "karol-p-2",
+    "8": "karol-p-8",
+    "13": "karol-p-13"
+  },
+  "2026-insc-1211": {
+    "1": "karol-p-1",
+    "12": "karol-p-12",
+    "14": "karol-p-14",
+    "15": "karol-p-15",
+    "16": "karol-p-16"
+  },
+  "2026-insc-1207": {
+    "1": "karol-p-1",
+    "9": "karol-p-9",
+    "12": "karol-p-12",
+    "14": "karol-p-14",
+    "16": "karol-p-16",
+    "17": "karol-p-17"
+  },
+  "2026-insc-1205": {
+    "1": "karol-p-1",
+    "23": "karol-p-23",
+    "24": "karol-p-24",
+    "27": "karol-p-27",
+    "28": "karol-p-28",
+    "51": "karol-p-51"
+  },
+  "2026-insc-1202": {
+    "1": "karol-p-1",
+    "6": "karol-p-6",
+    "9": "karol-p-9",
+    "11": "karol-p-11",
+    "15": "karol-p-15",
+    "19": "karol-p-19",
+    "22": "karol-p-22",
+    "25": "karol-p-25",
+    "26": "karol-p-26"
+  },
+  "2026-insc-1201": {
+    "1": "karol-p-1",
+    "17": "karol-p-17",
+    "18": "karol-p-18",
+    "19": "karol-p-19"
+  },
+  "2026-insc-1197": {
+    "1": "karol-p-1",
+    "11": "karol-p-11",
+    "14": "karol-p-14",
+    "16": "karol-p-16",
+    "17": "karol-p-17",
+    "19": "karol-p-19",
+    "20": "karol-p-20"
+  },
+  "2026-insc-1195": {
+    "26": "karol-p-26",
+    "64": "karol-p-64",
+    "65": "karol-p-65",
+    "69": "karol-p-69",
+    "71": "karol-p-71"
+  },
+  "2026-insc-1193": {
+    "1": "karol-p-1",
+    "3": "karol-p-3",
+    "4": "karol-p-4",
+    "8": "karol-p-8",
+    "30": "karol-p-30",
+    "31": "karol-p-31",
+    "46": "karol-p-46",
+    "64": "karol-p-64",
+    "65": "karol-p-65",
+    "67": "karol-p-67"
+  },
+  "2026-insc-1186": {
+    "1": "karol-p-1",
+    "6": "karol-p-6",
+    "7": "karol-p-7",
+    "10": "karol-p-10",
+    "11": "karol-p-11"
+  },
+  "2026-insc-1175": {
+    "1": "karol-p-1",
+    "26": "karol-p-26",
+    "44": "karol-p-44",
+    "63": "karol-p-63",
+    "64": "karol-p-64",
+    "66": "karol-p-66"
+  },
+  "2026-insc-1172": {
+    "1": "karol-p-1",
+    "19": "karol-p-19",
+    "22": "karol-p-22",
+    "24": "karol-p-24",
+    "25": "karol-p-25",
+    "28": "karol-p-28",
+    "29": "karol-p-29",
+    "30": "karol-p-30"
+  },
+  "2026-insc-1166": {
+    "1": "karol-p-1",
+    "8": "karol-p-8",
+    "9": "karol-p-9",
+    "16": "karol-p-16",
+    "20": "karol-p-20",
+    "21": "karol-p-21",
+    "22": "karol-p-22"
+  },
+  "2026-insc-1160": {
+    "1": "karol-p-1",
+    "15": "karol-p-15",
+    "30": "karol-p-30",
+    "37": "karol-p-37",
+    "46": "karol-p-46",
+    "49": "karol-p-49",
+    "50": "karol-p-50"
+  },
+  "2026-insc-1154": {
+    "2": "karol-p-2",
+    "12": "karol-p-12",
+    "13": "karol-p-13",
+    "17": "karol-p-17",
+    "25": "karol-p-25",
+    "27": "karol-p-27"
+  },
+  "2026-insc-1153": {
+    "2": "karol-p-2",
+    "7": "karol-p-7",
+    "8": "karol-p-8",
+    "9": "karol-p-9",
+    "10": "karol-p-10",
+    "13": "karol-p-13",
+    "14": "karol-p-14",
+    "15": "karol-p-15"
+  },
+  "2026-insc-1150": {
+    "2": "karol-p-2",
+    "3": "karol-p-3",
+    "10": "karol-p-10",
+    "11": "karol-p-11",
+    "15": "karol-p-15",
+    "16": "karol-p-16"
+  },
+  "2026-insc-1145": {
+    "2": "karol-p-2",
+    "5": "karol-p-5",
+    "6": "karol-p-6",
+    "7": "karol-p-7",
+    "8": "karol-p-8",
+    "10": "karol-p-10",
+    "5.1": "karol-p-5-sub-1",
+    "7.2": "karol-p-7-sub-2",
+    "5.5": "karol-p-5-sub-5"
+  },
+  "2026-insc-1112": {
+    "2": "karol-p-2",
+    "10": "karol-p-10",
+    "16": "karol-p-16",
+    "17": "karol-p-17",
+    "22": "karol-p-22",
+    "23": "karol-p-23",
+    "24": "karol-p-24"
+  },
+  "2026-insc-1114": {
+    "2": "karol-p-2",
+    "5": "karol-p-5",
+    "12": "karol-p-12",
+    "15": "karol-p-15",
+    "16": "karol-p-16",
+    "17": "karol-p-17"
   }
 };
