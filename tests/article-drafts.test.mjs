@@ -85,14 +85,14 @@ test('local preview remains noindex and unpublished article paths are absent the
  for(const path of heldPaths)assert.equal((await worker.fetch(new Request(`http://localhost:8792${path}`),{})).status,404);
 });
 
-test('the 56 expansion articles have public routes, unique OG artwork and privacy-aware source links', async () => {
+test('the 85 expansion articles have public routes, unique OG artwork and privacy-aware source links', async () => {
  const {articleExpansion} = await import('../src/data/article-expansion.generated.js');
  const {readFile} = await import('node:fs/promises');
  const origin = 'https://thelegalchronicles.com';
  const images = new Set();
- const sensitive = new Set(['945', '958', '984', '1073', '1082', '1102', '1130']);
+ const sensitive = new Set(['945', '958', '984', '1073', '1082', '1102', '1130', '1149', '1161', '1185', '1188', '1190', '1196', '1208']);
  const index = await (await worker.fetch(new Request(origin+'/articles'), {})).text();
- assert.equal(articleExpansion.length,56);
+ assert.equal(articleExpansion.length,85);
  for (const article of articleExpansion) {
   assert.ok(index.includes('href="'+article.proposed_article_path+'"'));
   const response = await worker.fetch(new Request(origin+article.proposed_article_path), {});
@@ -111,7 +111,7 @@ test('the 56 expansion articles have public routes, unique OG artwork and privac
    assert.doesNotMatch(html,/article-source-action|api\.sci\.gov\.in|href="\/judgments\/supreme-court\/2026\//);
   }
  }
- assert.equal(images.size,56);
+ assert.equal(images.size,85);
 });
 
 test('expansion citations link only verified paragraph labels and preserve privacy', async () => {
@@ -144,5 +144,5 @@ test('expansion citations link only verified paragraph labels and preserve priva
   assert.deepEqual(matches,expected,article.id);
   count += matches.length;
  }
- assert.equal(count,271);
+ assert.equal(count,547);
 });
