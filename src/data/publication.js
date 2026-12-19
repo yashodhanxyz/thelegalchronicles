@@ -13,6 +13,9 @@ export const editorialPolicySections = [
     'Judgments are the permanent source records of this publication. Original legal text must retain its wording, order, paragraph numbering, citations and footnotes. Security sanitisation must not change its meaning.',
     'Court judgments and source-provided material, including SCR headnotes, must be identified separately from our explanations. Our website is independent of the courts. If a reproduction differs from the authoritative court source, the authoritative source prevails.',
   ]],
+  ['pdf-sources','Judgment PDF sources',[
+    'Downloadable judgment PDFs are copies of Supreme Court Reports. Some copies come from the Indian Supreme Court Judgments dataset maintained by Dattam Labs, sourced from eCourts and distributed under Creative Commons Attribution 4.0. Other copies are extracted from official SCR report volumes. We losslessly optimize files where verification confirms the legal text and rendered pages are preserved.',
+  ]],
   ['explanations','How we write explanations',[
     'An explainer should help readers understand the facts, the question before the Court, its reasoning, the outcome and the limits of the decision. Analysis and opinion must be identified as editorial work.',
     'Legal claims, quotations and calculations must be checked against the judgment or another identified authoritative source. Citations and links should let readers verify the basis of the explanation. A narrow holding must not be presented as a universal rule.',
