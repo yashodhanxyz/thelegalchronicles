@@ -202,7 +202,7 @@ test("the judgment list renders source data as escaped server HTML", async () =>
       ]),
   };
   const response = await worker.fetch(
-    new Request("http://localhost:8792/judgments/supreme-court/2026"),
+    new Request("http://localhost:8792/judgments/supreme-court/2026/01"),
     env,
   );
   const html = await response.text();
@@ -211,7 +211,7 @@ test("the judgment list renders source data as escaped server HTML", async () =>
   assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.match(html, /A &amp; B &lt;Limited&gt;/);
   assert.match(html, /<main id="main"/);
-  assert.match(html, /<h1 id="catalog-title">2026 Supreme Court judgments<\/h1>/);
+  assert.match(html, /<h1 id="catalog-title">January 2026 Supreme Court judgments<\/h1>/);
   assert.doesNotMatch(html, /class="eyebrow"/);
 });
 
@@ -225,7 +225,7 @@ test("public catalog queries expose only published records and facets", async ()
     },
   };
   const response = await worker.fetch(
-    new Request("https://thelegalchronicles.com/judgments/supreme-court/2026"),
+    new Request("https://thelegalchronicles.com/judgments/supreme-court/2026/01"),
     env,
   );
   const html = await response.text();
@@ -253,7 +253,7 @@ test("out-of-range listing pages redirect to the last available page", async () 
   );
 
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), "https://thelegalchronicles.com/judgments/supreme-court/2026?page=3");
+  assert.equal(response.headers.get("location"), "https://thelegalchronicles.com/judgments/supreme-court/2026?view=all&page=3");
 });
 
 test("published judgment detail fails closed when its verified source body is unavailable", async () => {
@@ -570,13 +570,13 @@ test('2025 archive scopes queries, canonical, filters and pagination to its year
   const response=await worker.fetch(new Request('https://thelegalchronicles.com/judgments/supreme-court/2025?q=appeal&page=2'),{...assetsResponse(),DB});
   const html=await response.text();
   assert.equal(response.status,200);
-  assert.ok(queries.every(sql=>sql.includes('source_citation_year = 2025')));
+  assert.ok(queries.every(sql=>sql.includes('COALESCE(j.decision_year, j.source_citation_year) = 2025')));
   assert.ok(queries.every(sql=>sql.includes("content_status = 'published'")));
   assert.match(html,/<title>2025 Supreme Court Judgments/);
   assert.match(html,/<h1 id="catalog-title">2025 Supreme Court judgments<\/h1>/);
-  assert.match(html,/rel="canonical" href="https:\/\/thelegalchronicles.com\/judgments\/supreme-court\/2025\?page=2"/);
+  assert.match(html,/rel="canonical" href="https:\/\/thelegalchronicles.com\/judgments\/supreme-court\/2025\?view=all&amp;page=2"/);
   assert.match(html,/action="\/judgments\/supreme-court\/2025"/);
-  assert.match(html,/href="\/judgments\/supreme-court\/2025\?q=appeal/);
+  assert.match(html,/href="\/judgments\/supreme-court\/2025\?view=all&q=appeal/);
   assert.match(response.headers.get('x-robots-tag'),/noindex/);
 });
 
@@ -616,4 +616,24 @@ test("judgment PDF downloads follow the judgment publication status", async () =
   assert.equal(local.status, 200);
   assert.equal(local.headers.get("content-disposition"), 'attachment; filename="2026-INSC-1178.pdf"');
   assert.deepEqual(Buffer.from(await local.arrayBuffer()), bytes);
+});
+
+test("archive year and month cards expose published decision counts and usable links", async () => {
+  const queries = [];
+  const DB = { prepare(sql) { queries.push(sql); return { all: async () => ({
+    results: sql.includes("substr(j.decision_date_iso") ? [{ period: "01", total: 3 }] : [{ period: 2026, total: 3 }, { period: 2025, total: 2 }],
+  }) }; } };
+  const env = { ...assetsResponse(), DB };
+  const years = await worker.fetch(new Request("https://thelegalchronicles.com/judgments"), env);
+  const yearHtml = await years.text();
+  assert.equal(years.status, 200);
+  assert.match(yearHtml, /href="\/judgments\/supreme-court\/2026"/);
+  assert.match(yearHtml, /href="\/judgments\/supreme-court\/2025"/);
+  const months = await worker.fetch(new Request("https://thelegalchronicles.com/judgments/supreme-court/2026"), env);
+  const monthHtml = await months.text();
+  assert.equal(months.status, 200);
+  assert.equal((monthHtml.match(/archive-period-name/g) || []).length, 12);
+  assert.match(monthHtml, /href="\/judgments\/supreme-court\/2026\/01"/);
+  assert.doesNotMatch(monthHtml, /href="\/judgments\/supreme-court\/2026\/02"/);
+  assert.ok(queries.every(sql => sql.includes("content_status = 'published'")));
 });

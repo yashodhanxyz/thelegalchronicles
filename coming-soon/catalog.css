@@ -1734,3 +1734,17 @@ h1 {
 }
 #home-additional-articles > article[hidden] { display: none; }
 #home-article-scroll-marker { height: 1px; }
+
+.archive-search { margin: 1.25rem 0 2rem; max-width: 36rem; }
+.archive-search label { display: block; font-size: .85rem; margin-bottom: .35rem; }
+.archive-search > div { display: flex; gap: .5rem; }
+.archive-search input { flex: 1; min-width: 0; padding: .7rem; border: 1px solid var(--line); background: var(--paper-strong); color: var(--ink); font: inherit; }
+.archive-search button { min-height: 44px; padding: .7rem 1rem; border: 1px solid var(--ink); background: var(--ink); color: var(--paper-strong); font: inherit; cursor: pointer; }
+.archive-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; padding-bottom: .5rem; }
+.archive-heading h2 { margin: 0; font: 1.55rem Georgia, serif; }
+.archive-period-grid { list-style: none; padding: 0; margin: 0 0 3rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; }
+.archive-period-card { min-height: 110px; display: flex; flex-direction: column; justify-content: center; gap: .35rem; padding: 1rem; border: 1px solid var(--line); background: var(--paper-strong); text-decoration: none; color: var(--ink); }
+.archive-period-name { font: 1.6rem/1.2 Georgia, serif; }
+.archive-period-card > span:last-child { font-size: .875rem; color: var(--muted); }
+a.archive-period-card:hover, a.archive-period-card:focus-visible { background: #eae3d5; border-color: var(--ink); }
+.archive-period-empty { background: transparent; }
