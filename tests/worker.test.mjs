@@ -637,3 +637,17 @@ test("archive year and month cards expose published decision counts and usable l
   assert.doesNotMatch(monthHtml, /href="\/judgments\/supreme-court\/2026\/02"/);
   assert.ok(queries.every(sql => sql.includes("content_status = 'published'")));
 });
+
+test("archive breadcrumbs are emitted once below the header with matching schema", async () => {
+  const DB = { prepare() { return { all: async () => ({ results: [{ period: "01", total: 3 }] }) }; } };
+  const response = await worker.fetch(new Request("https://thelegalchronicles.com/judgments/supreme-court/2026"), { ...assetsResponse(), DB });
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.equal((html.match(/aria-label="Breadcrumb"/g) || []).length, 1);
+  assert.match(html, /<\/header>\s*<nav class="site-breadcrumbs" aria-label="Breadcrumb">/);
+  assert.match(html, /<a href="\/">Home<\/a>.*<a href="\/judgments">Judgments<\/a>.*<span aria-current="page">2026<\/span>/);
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const list = graph["@graph"].find(node => node["@type"] === "BreadcrumbList");
+  assert.deepEqual(list.itemListElement.map(item => item.name), ["Home", "Judgments", "2026"]);
+  assert.equal(list.itemListElement.at(-1).item, "https://thelegalchronicles.com/judgments/supreme-court/2026");
+});
