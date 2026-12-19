@@ -7,7 +7,9 @@ import { jsonLd, pageGraph } from './seo.js';
 import { articleImages } from './data/article-images.generated.js';
 import { articleDrafts } from './data/article-drafts.generated.js';
 import { displayCaseTitle } from './display-title.js';
+const JUDGMENTS_ARCHIVE = '/judgments';
 const COURT_CATALOG = '/judgments/supreme-court/2026';
+const MONTH_NAMES = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, month, 1))));
 function judgmentPath(record) {
   if (!record.public_id) return `/judgments/${encodeURIComponent(record.slug)}`;
   const name = record.slug.replace(/-[a-z0-9]{8}$/, '').replace(/-\d{4}-insc-\d+$/, '');
@@ -151,21 +153,21 @@ function pageShell({ title, description, canonical, robots = "index, follow", cu
     <meta name="twitter:image" content="${escapeHtml(socialImage)}">
     <meta name="twitter:image:alt" content="${escapeHtml(image?.alt || 'The Legal Chronicles — independent legal publishing')}">
     <script type="application/ld+json">${jsonLd(graph)}</script>
-    <link rel="stylesheet" href="/catalog.css?v=20261128-articles">
+    <link rel="stylesheet" href="/catalog.css?v=20261219-archive">
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
     <header class="site-header">
       <a class="wordmark" href="/">${SITE_NAME}</a>
       <nav aria-label="Primary navigation">
-        <a${current === "judgments" ? ` aria-current="page"` : ""} href="${COURT_CATALOG}">Judgments</a>
+        <a${current === "judgments" ? ` aria-current="page"` : ""} href="${JUDGMENTS_ARCHIVE}">Judgments</a>
         <a href="/articles">Articles</a>
         <a href="/judges/supreme-court">Judges</a>
         <a href="/#about">About</a>
       </nav>
       <details class="site-search">
         <summary aria-label="Open search">${searchIcon()}<span class="visually-hidden">Search judgments</span></summary>
-        <form action="${COURT_CATALOG}" method="get" role="search">
+        <form action="${JUDGMENTS_ARCHIVE}" method="get" role="search">
           <label for="site-search">Search judgments</label>
           <div>
             <input id="site-search" type="search" name="q" placeholder="Case name, citation or number" autocomplete="off">
@@ -178,8 +180,8 @@ function pageShell({ title, description, canonical, robots = "index, follow", cu
     <footer class="site-footer">
       <div class="footer-main">
         <div id="about" class="footer-identity"><a class="footer-wordmark" href="/">${SITE_NAME}</a><p>Original judgments. Clearer understanding.</p><p class="footer-description">A free, independent legal publication connecting the public record with accessible explanations.</p></div>
-        <nav class="footer-navigation" aria-label="Footer navigation"><h2>Explore</h2><a href="${COURT_CATALOG}">Judgments</a><a href="/articles">Articles</a><a href="/judges/supreme-court">Judges</a><a href="/authors/${authorProfile.slug}">About the author</a><a href="/editorial-policy">Editorial policy</a><a href="/corrections">Corrections</a></nav>
-        <div class="footer-source"><h2>The record comes first</h2><p>Our explanations sit alongside the law. For the Court’s reasoning and directions, always consult the original judgment.</p><a href="${COURT_CATALOG}">Explore the judgment archive <span aria-hidden="true">↗</span></a></div>
+        <nav class="footer-navigation" aria-label="Footer navigation"><h2>Explore</h2><a href="${JUDGMENTS_ARCHIVE}">Judgments</a><a href="/articles">Articles</a><a href="/judges/supreme-court">Judges</a><a href="/authors/${authorProfile.slug}">About the author</a><a href="/editorial-policy">Editorial policy</a><a href="/corrections">Corrections</a></nav>
+        <div class="footer-source"><h2>The record comes first</h2><p>Our explanations sit alongside the law. For the Court’s reasoning and directions, always consult the original judgment.</p><a href="${JUDGMENTS_ARCHIVE}">Explore the judgment archive <span aria-hidden="true">↗</span></a></div>
       </div>
       <div class="footer-bottom"><p>© 2026 ${SITE_NAME}</p><p>Independent legal publishing · Free to read</p></div>
     </footer>
@@ -194,7 +196,7 @@ function notFoundPage(url) {
     <p>The address may be incorrect, or the page may have moved or been removed.</p>
     <section aria-labelledby="not-found-search-heading">
       <h2 id="not-found-search-heading">Find a judgment</h2>
-      <form action="${COURT_CATALOG}" method="get" role="search" aria-label="Find a judgment">
+      <form action="${JUDGMENTS_ARCHIVE}" method="get" role="search" aria-label="Find a judgment">
         <label for="not-found-search">Search judgments</label>
         <p id="not-found-search-help">Enter a case name, citation or case number.</p>
         <div class="not-found-search-controls"><input id="not-found-search" name="q" type="search" aria-describedby="not-found-search-help" autocomplete="off"><button type="submit">Search judgments</button></div>
@@ -455,7 +457,7 @@ async function judgmentSplitPilot(slug, env) {
   const content = `
     <main id="main" tabindex="-1" class="detail-shell split-pilot-shell">
       <nav class="breadcrumbs" aria-label="Breadcrumb">
-        <a href="${COURT_CATALOG}">Judgments</a><span aria-hidden="true">/</span>
+        <a href="${JUDGMENTS_ARCHIVE}">Judgments</a><span aria-hidden="true">/</span>
         <a href="${judgmentPath(record)}">${escapeHtml(record.neutral_citation)}</a><span aria-hidden="true">/</span>
         <span>Split View pilot</span>
       </nav>
@@ -621,7 +623,7 @@ async function homePage(env, articleReview = false) {
         <aside class="latest-panel" aria-labelledby="latest-title">
           <div class="section-heading">
             <h2 id="latest-title">Latest judgments</h2>
-            <a href="${COURT_CATALOG}">View all</a>
+            <a href="${JUDGMENTS_ARCHIVE}">View all</a>
           </div>
           <div class="latest-list">
             ${latestItems || `<p class="empty-note">No judgments are available.</p>`}
@@ -652,10 +654,65 @@ function queryString(values) {
   return query ? `?${query}` : "";
 }
 
-async function listJudgments(request, env) {
+function archiveYearPath(year) {
+  return `${JUDGMENTS_ARCHIVE}/supreme-court/${year}`;
+}
+
+function archiveDateFilter(year, month) {
+  const yearClause = year ? `AND COALESCE(j.decision_year, j.source_citation_year) = ${Number(year)}` : '';
+  const monthClause = month ? `AND substr(j.decision_date_iso, 1, 7) = '${year}-${month}'` : '';
+  return `${yearClause} ${monthClause}`;
+}
+
+function judgmentBreadcrumbs(year, month) {
+  return `<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="${JUDGMENTS_ARCHIVE}">Judgments</a>${year ? `<span aria-hidden="true">/</span>${month ? `<a href="${archiveYearPath(year)}">${year}</a><span aria-hidden="true">/</span><span aria-current="page">${MONTH_NAMES[Number(month) - 1]}</span>` : `<span aria-current="page">${year}</span>`}` : ''}</nav>`;
+}
+
+function archivePublicationFilter(localReview) {
+  return localReview
+    ? "AND (j.source_citation_year != 2025 OR j.content_status IN ('validated', 'published'))"
+    : "AND j.content_status = 'published'";
+}
+
+async function judgmentArchive(request, env, year) {
+  const localReview = isLocalArticleReview(request);
+  const grouping = year ? 'substr(j.decision_date_iso, 6, 2)' : 'COALESCE(j.decision_year, j.source_citation_year)';
+  const result = await env.DB.prepare(`
+    SELECT ${grouping} AS period, COUNT(*) AS total
+    FROM judgments AS j
+    WHERE j.source_system = 'scr' ${archivePublicationFilter(localReview)}
+      ${archiveDateFilter(year)}
+    GROUP BY ${grouping}
+    ORDER BY period DESC
+  `).all();
+  const periods = (result.results || []).filter(item => year ? /^(0[1-9]|1[0-2])$/.test(String(item.period)) : /^\d{4}$/.test(String(item.period)));
+  const counts = new Map(periods.map(item => [String(item.period), Number(item.total)]));
+  const total = Array.from(counts.values()).reduce((sum, count) => sum + count, 0);
+  const title = year ? `${year} Supreme Court judgments` : 'Supreme Court judgments';
+  const entries = year ? MONTH_NAMES.map((name, index) => ({ name, period: String(index + 1).padStart(2, '0') })) : periods.map(item => ({ name: String(item.period), period: String(item.period) }));
+  const cards = entries.map(({ name, period }) => {
+    const count = counts.get(period) || 0;
+    const path = year ? `${archiveYearPath(year)}/${period}` : archiveYearPath(period);
+    const label = `${count.toLocaleString('en-IN')} ${count === 1 ? 'judgment' : 'judgments'}`;
+    return `<li>${count ? `<a class="archive-period-card" href="${path}"><span class="archive-period-name">${name}</span><span>${label}</span></a>` : `<div class="archive-period-card archive-period-empty"><span class="archive-period-name">${name}</span><span>${label}</span></div>`}</li>`;
+  }).join('');
+  const robots = localReview ? 'noindex, nofollow' : total ? 'index, follow' : 'noindex, follow';
+  const path = year ? archiveYearPath(year) : JUDGMENTS_ARCHIVE;
+  const content = `<main id="main" tabindex="-1" class="catalog-shell">
+    ${year ? judgmentBreadcrumbs(year) : ''}
+    <section class="catalog-intro"><h1>${title}</h1><p>${year ? 'Browse judgments by decision month.' : 'Browse judgments by decision year.'}</p><p class="source-note">Source: Supreme Court Reports (SCR). This collection does not claim complete annual coverage.</p></section>
+    <form class="archive-search" action="${path}" method="get" role="search" aria-label="Search the judgment archive"><label for="archive-query">Search judgments${year ? ` in ${year}` : ''}</label><div><input id="archive-query" type="search" name="q" placeholder="Case name, citation or number"><button type="submit">Search</button></div></form>
+    <section aria-labelledby="archive-periods"><div class="archive-heading"><h2 id="archive-periods">${year ? 'Months' : 'Years'}</h2><a href="${path}?view=all">View all judgments${year ? ` in ${year}` : ''}</a></div>
+    ${cards ? `<ul class="archive-period-grid">${cards}</ul>` : '<p>No judgments available yet.</p>'}</section>
+  </main>`;
+  return htmlResponse(pageShell({ title: `${title} | ${SITE_NAME}`, description: `Browse Supreme Court Reports judgments by ${year ? 'month in ' + year : 'year'}.`, canonical: SITE_ORIGIN + path, robots, current: 'judgments', content }), 200, robots);
+}
+
+async function listJudgments(request, env, year, month) {
   const url = new URL(request.url);
-  const year = Number(url.pathname.match(/\/(2025|2026)\/?$/)?.[1] || 2026);
-  const catalogPath = `/judgments/supreme-court/${year}`;
+  const catalogPath = year ? archiveYearPath(year) + (month ? '/' + month : '') : JUDGMENTS_ARCHIVE;
+  const periodTitle = month ? `${MONTH_NAMES[Number(month) - 1]} ${year}` : year || '';
+  const listingParams = month ? {} : { view: 'all' };
   const localReview = isLocalArticleReview(request);
   const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
   const caseType = (url.searchParams.get("case_type") || "").trim().slice(0, 100);
@@ -664,13 +721,10 @@ async function listJudgments(request, env) {
   const offset = (page - 1) * PAGE_SIZE;
   const likeQuery = `%${q}%`;
 
-  const releaseFilter = localReview
-    ? (year === 2025 ? "AND content_status IN ('validated', 'published')" : "")
-    : "AND content_status = 'published'";
-  const publicationFilter = releaseFilter.replaceAll('content_status', 'j.content_status');
+  const publicationFilter = archivePublicationFilter(localReview);
   const where = `
     j.source_system = 'scr'
-    AND j.source_citation_year = ${year}
+    ${archiveDateFilter(year, month)}
     ${publicationFilter}
     AND (?1 = '' OR j.title_source LIKE ?2 OR j.neutral_citation LIKE ?2 OR j.scr_citation LIKE ?2 OR j.case_number_source LIKE ?2)
     AND (?3 = '' OR j.case_type = ?3)
@@ -698,8 +752,8 @@ async function listJudgments(request, env) {
       .bind(...bindings),
     env.DB.prepare(`
       SELECT case_type, COUNT(*) AS records
-      FROM judgments
-      WHERE source_system = 'scr' AND source_citation_year = ${year} ${releaseFilter} AND case_type IS NOT NULL
+      FROM judgments AS j
+      WHERE source_system = 'scr' ${archiveDateFilter(year, month)} ${publicationFilter} AND case_type IS NOT NULL
       GROUP BY case_type
       ORDER BY records DESC, case_type
     `),
@@ -708,7 +762,7 @@ async function listJudgments(request, env) {
       FROM judges AS judge
       JOIN judgment_judges AS jj ON jj.judge_id = judge.id
       JOIN judgments AS j ON j.id = jj.judgment_id
-      WHERE j.source_system = 'scr' AND j.source_citation_year = ${year} ${publicationFilter}
+      WHERE j.source_system = 'scr' ${archiveDateFilter(year, month)} ${publicationFilter}
       GROUP BY judge.id
       ORDER BY records DESC, judge.name_normalized
     `),
@@ -720,12 +774,12 @@ async function listJudgments(request, env) {
   const safePage = Math.min(page, pages);
   if (page > pages && total > 0) {
     return Response.redirect(
-      `${url.origin}${catalogPath}${queryString({ q, case_type: caseType, judge, page: pages })}`,
+      `${url.origin}${catalogPath}${queryString({ ...listingParams, q, case_type: caseType, judge, page: pages })}`,
       302,
     );
   }
   const activeFilters = Boolean(q || caseType || judge);
-  const canonical = `${SITE_ORIGIN}${catalogPath}${safePage > 1 ? `?page=${safePage}` : ""}`;
+  const canonical = `${SITE_ORIGIN}${catalogPath}${queryString({ ...listingParams, page: safePage })}`;
   const robots = localReview ? "noindex, nofollow" : activeFilters || total === 0 ? "noindex, follow" : "index, follow";
 
   const cards = records.map((record) => `
@@ -756,7 +810,7 @@ async function listJudgments(request, env) {
     </option>
   `).join("");
 
-  const baseParams = { q, case_type: caseType, judge };
+  const baseParams = { ...listingParams, q, case_type: caseType, judge };
   const previous = safePage > 1
     ? `<a rel="prev" href="${catalogPath}${queryString({ ...baseParams, page: safePage - 1 })}">← Previous</a>`
     : `<span aria-disabled="true">← Previous</span>`;
@@ -766,13 +820,14 @@ async function listJudgments(request, env) {
 
   const content = `
     <main id="main" tabindex="-1" class="catalog-shell">
+      ${judgmentBreadcrumbs(year, month)}
       <section class="catalog-intro" aria-labelledby="catalog-title">
-        <h1 id="catalog-title">${year} Supreme Court judgments</h1>
-        <p>Browse the collected ${year} SCR catalog by case, judge, citation, and decision details.</p>
-        <nav aria-label="Judgment year"><a href="/judgments/supreme-court/2026"${year === 2026 ? ' aria-current="page"' : ''}>2026 judgments</a> · <a href="/judgments/supreme-court/2025"${year === 2025 ? ' aria-current="page"' : ''}>2025 judgments</a></nav>
+        <h1 id="catalog-title">${periodTitle ? periodTitle + " " : ""}Supreme Court judgments</h1>
+        <p>Browse the collected SCR catalog by case, judge, citation, and decision details.</p>
         <p class="source-note">This collection does not claim complete annual coverage. Source metadata: Supreme Court Reports (SCR). The authoritative source record prevails.</p>
       </section>
       <form class="filters" action="${catalogPath}" method="get" role="search">
+        ${month ? "" : '<input type="hidden" name="view" value="all">'}
         <label class="search-field">
           <span>Search judgments</span>
           <input type="search" name="q" value="${escapeHtml(q)}" placeholder="Case name, citation or number" autocomplete="off">
@@ -792,7 +847,7 @@ async function listJudgments(request, env) {
           </select>
         </label>
         <button type="submit">Apply filters</button>
-        ${activeFilters ? `<a class="clear-link" href="${catalogPath}">Clear</a>` : ""}
+        ${activeFilters ? `<a class="clear-link" href="${catalogPath}${queryString(listingParams)}">Clear</a>` : ""}
       </form>
       <section class="results" aria-labelledby="results-title">
         <div class="results-heading">
@@ -810,8 +865,8 @@ async function listJudgments(request, env) {
   `;
 
   return htmlResponse(pageShell({
-    title: `${year} Supreme Court Judgments${safePage > 1 ? ` — Page ${safePage}` : ""} | ${SITE_NAME}`,
-    description: `Browse collected ${year} Supreme Court Reports judgment metadata by case, judge, citation and decision details.${safePage > 1 ? ` Page ${safePage} of ${pages}.` : ""}`,
+    title: `${periodTitle ? periodTitle + " " : ""}Supreme Court Judgments${safePage > 1 ? ` — Page ${safePage}` : ""} | ${SITE_NAME}`,
+    description: `Browse collected ${periodTitle ? periodTitle + " " : ""}Supreme Court Reports judgment metadata by case, judge, citation and decision details.${safePage > 1 ? ` Page ${safePage} of ${pages}.` : ""}`,
     canonical,
     robots,
     current: "judgments",
@@ -949,7 +1004,7 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
   `).bind(record.public_id).first();
   const content = `
     <main id="main" tabindex="-1" class="detail-shell reading-desk">
-      <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/judgments/supreme-court/${record.source_citation_year}">Judgments</a><span aria-hidden="true">/</span><span>${escapeHtml(record.source_citation_year)}</span></nav>
+      <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="${JUDGMENTS_ARCHIVE}">Judgments</a><span aria-hidden="true">/</span><a href="${archiveYearPath(record.decision_year || record.source_citation_year)}">${escapeHtml(record.decision_year || record.source_citation_year)}</a></nav>
       <article class="judgment-detail">
         <header class="detail-header">
           <h1>${escapeHtml(displayCaseTitle(record.title_source))}</h1>
@@ -1292,7 +1347,16 @@ async function sitemap(env, section = 'index') {
       const sections = ['pages', 'articles', 'judges', ...years.map(year => `judgments-${year}`)];
       return xmlResponse(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sections.map(name => `<sitemap><loc>${SITE_ORIGIN}/sitemaps/${name}.xml</loc></sitemap>`).join('')}</sitemapindex>`);
     }
-    const paths = ['/', '/articles', '/judges/supreme-court', '/editorial-policy', '/corrections', `/authors/${authorProfile.slug}`, ...years.map(year => `/judgments/supreme-court/${year}`)];
+    const periods = await env.DB.prepare(`SELECT DISTINCT COALESCE(decision_year, source_citation_year) AS year, substr(decision_date_iso, 6, 2) AS month FROM judgments WHERE source_system = 'scr' AND content_status = 'published' ORDER BY year DESC, month`).all();
+    const archivePaths = new Set();
+    if ((periods.results || []).length) archivePaths.add(JUDGMENTS_ARCHIVE);
+    for (const { year, month } of periods.results || []) {
+      if (!/^\d{4}$/.test(String(year))) continue;
+      const path = archiveYearPath(year);
+      archivePaths.add(path);
+      if (/^(0[1-9]|1[0-2])$/.test(String(month))) archivePaths.add(path + '/' + month);
+    }
+    const paths = ['/', '/articles', '/judges/supreme-court', '/editorial-policy', '/corrections', `/authors/${authorProfile.slug}`, ...archivePaths];
     return xmlResponse(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(path => `<url><loc>${SITE_ORIGIN}${path}</loc></url>`).join('')}</urlset>`);
   }
   let urls;
@@ -1318,7 +1382,7 @@ function llmsTxt() {
 ## Canonical pages
 
 - [Homepage](https://thelegalchronicles.com/): publication overview and latest records.
-- [Supreme Court judgment catalog](https://thelegalchronicles.com${COURT_CATALOG}): browse canonical records by case, citation, judge and decision details.
+- [Supreme Court judgment catalog](https://thelegalchronicles.com${JUDGMENTS_ARCHIVE}): browse canonical records by case, citation, judge and decision details.
 - [Articles](https://thelegalchronicles.com/articles): ${publicArticles.length + articleExpansion.length} AI-assisted explainers with source links and explicit review limits.
 - [About the author](https://thelegalchronicles.com/authors/${authorProfile.slug}): author biography and published explainers.
 - [Editorial policy](https://thelegalchronicles.com/editorial-policy): source checks, AI use, scope and correction standards.
@@ -1582,13 +1646,16 @@ export default {
         response = await judgeProfile(decodeURIComponent(url.pathname.split('/').at(-1)),request,env);
       } else if (readable && /^\/judgments\/pdf\/[a-z0-9]{8}$/.test(url.pathname)) {
         response = await judgmentPdf(request, env, url.pathname.split("/").at(-1));
-      } else if (readable && /^\/judgments\/supreme-court\/(?:2025|2026)\/?$/.test(url.pathname)) {
-        response = await listJudgments(request, env);
+      } else if (readable && /^\/judgments\/supreme-court\/\d{4}(?:\/(?:0[1-9]|1[0-2]))?\/?$/.test(url.pathname)) {
+        const [, , , year, month] = url.pathname.replace(/\/$/, '').split('/');
+        const hasListQuery = ['view', 'q', 'case_type', 'judge', 'page'].some(key => url.searchParams.has(key));
+        response = month || hasListQuery ? await listJudgments(request, env, year, month) : await judgmentArchive(request, env, year);
       } else if (readable && /^\/judgments\/supreme-court\/\d{4}\/[^/]+-[a-z0-9]{8}\/?$/.test(url.pathname)) {
         const parts = url.pathname.replace(/\/$/, '').split('/');
         response = await canonicalJudgment(request, env, parts[4].slice(-8), parts[3]);
       } else if (readable && (url.pathname === "/judgments" || url.pathname === "/judgments/")) {
-        response = Response.redirect(new URL(COURT_CATALOG + url.search,request.url).href,308);
+        const hasListQuery = ['view', 'q', 'case_type', 'judge', 'page'].some(key => url.searchParams.has(key));
+        response = hasListQuery ? await listJudgments(request, env) : await judgmentArchive(request, env);
       } else if (readable && /^\/judgments\/[^/]+\/split$/.test(url.pathname)) {
         const slug = decodeURIComponent(url.pathname.slice("/judgments/".length, -"/split".length));
         response = await judgmentDetail(slug, env, request);

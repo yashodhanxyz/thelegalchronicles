@@ -7,7 +7,7 @@ function db(record){return {...assets,DB:{prepare(){return {bind(){return this;}
 test('missing pages return semantic server-rendered 404 recovery without JavaScript',async()=>{
  const r=await worker.fetch(new Request(origin+'/courts/old-court/judgments/unknown?x=1'),assets);const h=await r.text();
  assert.equal(r.status,404);assert.equal(r.headers.get('location'),null);assert.equal(r.headers.get('x-robots-tag'),'noindex, follow');
- assert.match(h,/<h1>We couldn’t find this page/);assert.match(h,/<form action="\/judgments\/supreme-court\/2026" method="get" role="search" aria-label="Find a judgment"/);
+ assert.match(h,/<h1>We couldn’t find this page/);assert.match(h,/<form action="\/judgments" method="get" role="search" aria-label="Find a judgment"/);
  assert.match(h,/name="q"/);assert.match(h,/for="not-found-search"/);assert.match(h,/href="\/">Go to the homepage/);assert.match(h,/Skip to main content/);
  assert.doesNotMatch(h,/canonical" href="[^"]*\?/);
 });
