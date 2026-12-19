@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import {articleDrafts} from '../src/data/article-drafts.generated.js';
+import {articleExpansion} from '../src/data/article-expansion.generated.js';
 import {jsonLd} from '../src/seo.js';
 
 test('JSON-LD serialization cannot break out into executable HTML',()=>{
@@ -32,6 +33,18 @@ test('homepage emits a parseable, crawlable site graph and the launch layout',as
  assert.ok(graph['@graph'].some(e=>e['@type']==='Organization'&&e.name==='The Legal Chronicles'));
  assert.ok(graph['@graph'].some(e=>e['@type']==='WebSite'&&e.url==='https://thelegalchronicles.com'));
  assert.ok(graph['@graph'].some(e=>e['@type']==='WebPage'&&e.url==='https://thelegalchronicles.com/'));
+ const articles=[...articleExpansion,...articleDrafts];
+ const index=await (await worker.fetch(new Request('https://thelegalchronicles.com/articles'),{})).text();
+ for(const page of [html,index]){
+  const cards=[...page.matchAll(/<article\b[^>]*>[\s\S]*?<\/article>/g)].map(match=>match[0]);
+  for(const article of articles){
+   const card=cards.find(item=>item.includes('href="'+article.proposed_article_path+'"'));
+   assert.ok(card,article.proposed_article_path);
+   const date=article.date || article.metadata.decision_date;
+   assert.ok(card.includes(`<time datetime="${date}" aria-label="Judgment delivered `),article.proposed_article_path);
+  }
+ }
+
 });
 
 test('public author, policy, and corrections pages are indexable and describe the actual process',async()=>{

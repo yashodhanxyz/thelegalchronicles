@@ -37,7 +37,7 @@ test('published articles render as indexable server HTML with accurate disclosur
   assert.ok(html.includes('AI-assisted explanation. No independent human legal review has been performed. The identified main-case docket was checked on 14 Oct 2026'));
   assert.ok(html.includes('This article is general information, not legal advice'));
   assert.ok(html.includes(`src="${articleImages[a.id].src}"`));
-  assert.ok(html.includes('Published <time datetime="2026-10-14">'));
+  assert.ok(html.includes(`Judgment delivered <time datetime="${a.metadata.decision_date}"`));
   assert.ok(!html.includes('Editorial note'));
   assert.ok(!html.includes('Human legal review is pending'));
   assert.ok(!html.includes('Draft prepared <time'));
@@ -45,6 +45,7 @@ test('published articles render as indexable server HTML with accurate disclosur
   const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   const entity=graph['@graph'].find(node=>node['@type']==='Article');
   assert.equal(entity.datePublished,'2026-10-14');
+  assert.equal(entity.dateModified,a.updated_at || '2026-10-14');
   assert.equal(entity.creativeWorkStatus,undefined);
   assert.equal(entity.citation,`https://thelegalchronicles.com${a.metadata.judgment_path}`);
  }
@@ -100,6 +101,11 @@ test('the 85 expansion articles have public routes, unique OG artwork and privac
   assert.equal(response.headers.get('x-robots-tag'),'index, follow');
   const html = await response.text();
   const image = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+  assert.ok(html.includes(`Judgment delivered <time datetime="${article.date}"`), article.id);
+  const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const entity=graph['@graph'].find(node=>node['@type']==='Article');
+  assert.equal(entity.datePublished,article.published_at,article.id);
+  assert.equal(entity.dateModified,article.updated_at || article.published_at,article.id);
   const path = '/article-images/2026-supreme-court/'+article.id+'.webp';
   assert.equal(image,origin+path);
   assert.ok(html.includes('src="'+path+'"'));
