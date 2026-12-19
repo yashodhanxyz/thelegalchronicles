@@ -124,9 +124,66 @@ function searchIcon() {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.25 4.25"></path></svg>`;
 }
 
-function pageShell({ title, description, canonical, robots = "index, follow", current = "", content, article, image, person, breadcrumbs = [] }) {
+function breadcrumbItem(name, path) {
+  return { name, url: new URL(path, SITE_ORIGIN).href };
+}
+
+function pageBreadcrumbs(canonical, title, currentLabel) {
+  const url = new URL(canonical);
+  const path = url.pathname.replace(/\/$/, '') || '/';
+  const items = [breadcrumbItem('Home', '/')];
+  if (path === '/') return items;
+
+  const label = currentLabel || title.split(` | ${SITE_NAME}`)[0];
+  const judgment = path.match(/^\/judgments\/supreme-court\/(\d{4})(?:\/(0[1-9]|1[0-2]))?$/);
+  if (path === JUDGMENTS_ARCHIVE || judgment) {
+    items.push(breadcrumbItem('Judgments', JUDGMENTS_ARCHIVE));
+    if (judgment) {
+      const [, year, month] = judgment;
+      items.push(breadcrumbItem(year, archiveYearPath(year)));
+      if (month) items.push(breadcrumbItem(MONTH_NAMES[Number(month) - 1], `${archiveYearPath(year)}/${month}`));
+    }
+    if (url.searchParams.get('view') === 'all') {
+      items.push(breadcrumbItem('All judgments', path + '?view=all'));
+    }
+    const page = Number(url.searchParams.get('page') || 1);
+    if (page > 1) items.push(breadcrumbItem(`Page ${page}`, canonical));
+    else items[items.length - 1].url = canonical;
+    return items;
+  }
+  if (path.startsWith('/articles/')) items.push(breadcrumbItem('Articles', '/articles'));
+  if (path.startsWith('/judges/supreme-court/')) items.push(breadcrumbItem('Supreme Court judges', '/judges/supreme-court'));
+  items.push(breadcrumbItem(label, canonical));
+  return items;
+}
+
+function judgmentRecordBreadcrumbs(record, canonical) {
+  const year = String(record.decision_year || record.source_citation_year || '');
+  const items = [breadcrumbItem('Home', '/'), breadcrumbItem('Judgments', JUDGMENTS_ARCHIVE)];
+  if (/^\d{4}$/.test(year)) {
+    const yearPath = archiveYearPath(year);
+    items.push(breadcrumbItem(year, yearPath));
+    const date = /^([0-9]{4})-(0[1-9]|1[0-2])-/.exec(record.decision_date_iso || '');
+    if (date && date[1] === year) items.push(breadcrumbItem(MONTH_NAMES[Number(date[2]) - 1], `${yearPath}/${date[2]}`));
+  }
+  items.push(breadcrumbItem(displayCaseTitle(record.title_source), canonical));
+  return items;
+}
+
+function renderBreadcrumbBar(items) {
+  return `<nav class="site-breadcrumbs" aria-label="Breadcrumb"><ol>${items.map(({ name, url }, index) => {
+    const separator = index ? '<span class="breadcrumb-separator" aria-hidden="true">/</span>' : '';
+    const label = escapeHtml(name);
+    const current = index === items.length - 1;
+    const destination = new URL(url);
+    return `<li>${separator}${current ? `<span aria-current="page">${label}</span>` : `<a href="${escapeHtml(destination.pathname + destination.search)}">${label}</a>`}</li>`;
+  }).join('')}</ol></nav>`;
+}
+
+function pageShell({ title, description, canonical, robots = "index, follow", current = "", content, article, image, person, breadcrumbs, breadcrumbLabel }) {
   const socialImage = new URL(image?.src || '/social-card.png', canonical).href;
-  const graph = pageGraph({title,description,canonical,article,image,person,breadcrumbs});
+  const trail = breadcrumbs?.length ? breadcrumbs : pageBreadcrumbs(canonical, title, breadcrumbLabel);
+  const graph = pageGraph({title,description,canonical,article,image,person,breadcrumbs: trail.length > 1 ? trail : []});
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -153,7 +210,7 @@ function pageShell({ title, description, canonical, robots = "index, follow", cu
     <meta name="twitter:image" content="${escapeHtml(socialImage)}">
     <meta name="twitter:image:alt" content="${escapeHtml(image?.alt || 'The Legal Chronicles — independent legal publishing')}">
     <script type="application/ld+json">${jsonLd(graph)}</script>
-    <link rel="stylesheet" href="/catalog.css?v=20261219-archive">
+    <link rel="stylesheet" href="/catalog.css?v=20261219-breadcrumbs-3">
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -176,12 +233,13 @@ function pageShell({ title, description, canonical, robots = "index, follow", cu
         </form>
       </details>
     </header>
+    ${renderBreadcrumbBar(trail)}
     ${content}
     <footer class="site-footer">
       <div class="footer-main">
         <div id="about" class="footer-identity"><a class="footer-wordmark" href="/">${SITE_NAME}</a><p>Original judgments. Clearer understanding.</p><p class="footer-description">A free, independent legal publication connecting the public record with accessible explanations.</p></div>
         <nav class="footer-navigation" aria-label="Footer navigation"><h2>Explore</h2><a href="${JUDGMENTS_ARCHIVE}">Judgments</a><a href="/articles">Articles</a><a href="/judges/supreme-court">Judges</a><a href="/authors/${authorProfile.slug}">About the author</a><a href="/editorial-policy">Editorial policy</a><a href="/corrections">Corrections</a></nav>
-        <div class="footer-source"><h2>The record comes first</h2><p>Our explanations sit alongside the law. For the Court’s reasoning and directions, always consult the original judgment.</p><a href="${JUDGMENTS_ARCHIVE}">Explore the judgment archive <span aria-hidden="true">↗</span></a></div>
+        <div class="footer-source"><h2>The record comes first</h2><p>Our explanations sit alongside the law. For the Court’s reasoning and directions, always consult the original judgment.</p><a href="${JUDGMENTS_ARCHIVE}">Explore the judgment archive</a></div>
       </div>
       <div class="footer-bottom"><p>© 2026 ${SITE_NAME}</p><p>Independent legal publishing · Free to read</p></div>
     </footer>
@@ -204,7 +262,7 @@ function notFoundPage(url) {
     </section>
     <nav aria-label="Find your way"><ul><li><a href="${COURT_CATALOG}">Browse Supreme Court judgments from 2026</a></li><li><a href="/">Go to the homepage</a></li></ul></nav>
   </main>`;
-  return htmlResponse(pageShell({title:`Page not found | ${SITE_NAME}`,description:'Find a judgment or return to The Legal Chronicles homepage.',canonical:SITE_ORIGIN + url.pathname,robots:'noindex, follow',content}).replace('</head>', '<link rel="stylesheet" href="/not-found.css?v=20261016"></head>'),404,'noindex, follow');
+  return htmlResponse(pageShell({title:`Page not found | ${SITE_NAME}`,description:'Find a judgment or return to The Legal Chronicles homepage.',canonical:SITE_ORIGIN + url.pathname,robots:'noindex, follow',breadcrumbs:[breadcrumbItem('Home','/'),breadcrumbItem('Page not found',url.pathname)],content}).replace('</head>', '<link rel="stylesheet" href="/not-found.css?v=20261016"></head>'),404,'noindex, follow');
 }
 
 function formatDate(value) {
@@ -450,17 +508,12 @@ async function judgmentSplitPilot(slug, env) {
       canonical: `${SITE_ORIGIN}/judgments/${encodeURIComponent(slug)}`,
       robots: "noindex, nofollow",
       current: "judgments",
-      content: `<main id="main" tabindex="-1" class="message-page"><h1>Split View pilot unavailable.</h1><p>This judgment has not yet passed the pilot capture checks.</p><a class="read-link" href="/judgments/${encodeURIComponent(slug)}">← Return to the judgment record</a></main>`,
+      content: `<main id="main" tabindex="-1" class="message-page"><h1>Split View pilot unavailable.</h1><p>This judgment has not yet passed the pilot capture checks.</p><a class="read-link" href="/judgments/${encodeURIComponent(slug)}">Return to the judgment record</a></main>`,
     }), 404, "noindex, nofollow");
   }
 
   const content = `
     <main id="main" tabindex="-1" class="detail-shell split-pilot-shell">
-      <nav class="breadcrumbs" aria-label="Breadcrumb">
-        <a href="${JUDGMENTS_ARCHIVE}">Judgments</a><span aria-hidden="true">/</span>
-        <a href="${judgmentPath(record)}">${escapeHtml(record.neutral_citation)}</a><span aria-hidden="true">/</span>
-        <span>Split View pilot</span>
-      </nav>
       <article>
         <header class="detail-header split-pilot-header">
           <p class="pilot-status">Pilot reading view · Not yet published</p>
@@ -502,7 +555,7 @@ async function judgmentSplitPilot(slug, env) {
         </div>
         <footer class="attribution split-attribution">
           <p><strong>Source:</strong> Supreme Court Reports (SCR). This independent pilot does not alter or replace the legal document. The authoritative source prevails.</p>
-          <p><a class="source-link" href="${escapeHtml(record.source_listing_url)}" rel="external">Open the Supreme Court Reports source <span aria-hidden="true">↗</span></a></p>
+          <p><a class="source-link" href="${escapeHtml(record.source_listing_url)}" rel="external">Open the Supreme Court Reports source</a></p>
         </footer>
       </article>
     </main>`;
@@ -572,7 +625,7 @@ async function homePage(env, articleReview = false) {
         <div><dt>Case number</dt><dd>${escapeHtml(lead.case_number_source || "Not stated")}</dd></div>
         <div><dt>Result</dt><dd>${escapeHtml(lead.disposal_nature_source || "Not stated by the source")}</dd></div>
       </dl>
-      <a class="read-link" href="${judgmentPath(lead)}">View judgment record <span aria-hidden="true">→</span></a>
+      <a class="read-link" href="${judgmentPath(lead)}">View judgment record</a>
     </article>` : `
     <section class="empty-state" aria-labelledby="empty-home-title">
       <h1 id="empty-home-title">The judgment library is being prepared.</h1>
@@ -664,10 +717,6 @@ function archiveDateFilter(year, month) {
   return `${yearClause} ${monthClause}`;
 }
 
-function judgmentBreadcrumbs(year, month) {
-  return `<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="${JUDGMENTS_ARCHIVE}">Judgments</a>${year ? `<span aria-hidden="true">/</span>${month ? `<a href="${archiveYearPath(year)}">${year}</a><span aria-hidden="true">/</span><span aria-current="page">${MONTH_NAMES[Number(month) - 1]}</span>` : `<span aria-current="page">${year}</span>`}` : ''}</nav>`;
-}
-
 function archivePublicationFilter(localReview) {
   return localReview
     ? "AND (j.source_citation_year != 2025 OR j.content_status IN ('validated', 'published'))"
@@ -699,7 +748,6 @@ async function judgmentArchive(request, env, year) {
   const robots = localReview ? 'noindex, nofollow' : total ? 'index, follow' : 'noindex, follow';
   const path = year ? archiveYearPath(year) : JUDGMENTS_ARCHIVE;
   const content = `<main id="main" tabindex="-1" class="catalog-shell">
-    ${year ? judgmentBreadcrumbs(year) : ''}
     <section class="catalog-intro"><h1>${title}</h1><p>${year ? 'Browse judgments by decision month.' : 'Browse judgments by decision year.'}</p><p class="source-note">Source: Supreme Court Reports (SCR). This collection does not claim complete annual coverage.</p></section>
     <form class="archive-search" action="${path}" method="get" role="search" aria-label="Search the judgment archive"><label for="archive-query">Search judgments${year ? ` in ${year}` : ''}</label><div><input id="archive-query" type="search" name="q" placeholder="Case name, citation or number"><button type="submit">Search</button></div></form>
     <section aria-labelledby="archive-periods"><div class="archive-heading"><h2 id="archive-periods">${year ? 'Months' : 'Years'}</h2><a href="${path}?view=all">View all judgments${year ? ` in ${year}` : ''}</a></div>
@@ -792,10 +840,10 @@ async function listJudgments(request, env, year, month) {
       <dl class="card-facts">
         <div><dt>Decision</dt><dd><time datetime="${escapeHtml(record.decision_date_iso)}">${escapeHtml(formatDate(record.decision_date_iso))}</time></dd></div>
         <div><dt>Case</dt><dd>${escapeHtml(record.case_number_source)}</dd></div>
-        <div><dt>Bench</dt><dd>${escapeHtml(record.source_citation_year === 2025 && record.bench_size ? `${record.bench_size} judges` : record.bench_size_source || "Not stated")}</dd></div>
+        <div><dt>Bench</dt><dd>${escapeHtml(record.bench_size ? `${record.bench_size} judges` : record.bench_size_source || "Not stated")}</dd></div>
       </dl>
       ${record.result_excerpt_source ? `<p class="excerpt">${escapeHtml(record.result_excerpt_source)}</p>` : ""}
-      <a class="read-link" href="${judgmentPath(record)}">View judgment record <span aria-hidden="true">→</span></a>
+      <a class="read-link" href="${judgmentPath(record)}">View judgment record</a>
     </article>
   `).join("");
 
@@ -812,15 +860,14 @@ async function listJudgments(request, env, year, month) {
 
   const baseParams = { ...listingParams, q, case_type: caseType, judge };
   const previous = safePage > 1
-    ? `<a rel="prev" href="${catalogPath}${queryString({ ...baseParams, page: safePage - 1 })}">← Previous</a>`
-    : `<span aria-disabled="true">← Previous</span>`;
+    ? `<a rel="prev" href="${catalogPath}${queryString({ ...baseParams, page: safePage - 1 })}">Previous</a>`
+    : `<span aria-disabled="true">Previous</span>`;
   const next = safePage < pages
-    ? `<a rel="next" href="${catalogPath}${queryString({ ...baseParams, page: safePage + 1 })}">Next →</a>`
-    : `<span aria-disabled="true">Next →</span>`;
+    ? `<a rel="next" href="${catalogPath}${queryString({ ...baseParams, page: safePage + 1 })}">Next</a>`
+    : `<span aria-disabled="true">Next</span>`;
 
   const content = `
     <main id="main" tabindex="-1" class="catalog-shell">
-      ${judgmentBreadcrumbs(year, month)}
       <section class="catalog-intro" aria-labelledby="catalog-title">
         <h1 id="catalog-title">${periodTitle ? periodTitle + " " : ""}Supreme Court judgments</h1>
         <p>Browse the collected SCR catalog by case, judge, citation, and decision details.</p>
@@ -936,7 +983,7 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
       description: "The requested judgment record could not be found.",
       canonical: `${SITE_ORIGIN}/judgments/${encodeURIComponent(slug)}`,
       robots: "noindex, nofollow",
-      content: `<main id="main" tabindex="-1" class="message-page"><h1>Judgment not found.</h1><p>The record may have moved or the address may be incorrect.</p><a class="read-link" href="${COURT_CATALOG}">← Browse judgments</a></main>`,
+      content: `<main id="main" tabindex="-1" class="message-page"><h1>Judgment not found.</h1><p>The record may have moved or the address may be incorrect.</p><a class="read-link" href="${COURT_CATALOG}">Browse judgments</a></main>`,
     }), 404, "noindex, nofollow");
   }
 
@@ -963,7 +1010,7 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
         canonical,
         robots: "noindex, nofollow",
         current: "judgments",
-        content: `<main id="main" tabindex="-1" class="message-page"><h1>The judgment text is temporarily unavailable.</h1><p>We detected a storage or integrity problem and have withheld the text rather than show an incomplete legal document.</p><a class="read-link" href="${COURT_CATALOG}">← Browse judgments</a></main>`,
+        content: `<main id="main" tabindex="-1" class="message-page"><h1>The judgment text is temporarily unavailable.</h1><p>We detected a storage or integrity problem and have withheld the text rather than show an incomplete legal document.</p><a class="read-link" href="${COURT_CATALOG}">Browse judgments</a></main>`,
       }), 503, "noindex, nofollow");
     }
   } else if (pilotDocument && pilotDocument.sourcePath === record.source_path) {
@@ -1004,7 +1051,6 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
   `).bind(record.public_id).first();
   const content = `
     <main id="main" tabindex="-1" class="detail-shell reading-desk">
-      <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="${JUDGMENTS_ARCHIVE}">Judgments</a><span aria-hidden="true">/</span><a href="${archiveYearPath(record.decision_year || record.source_citation_year)}">${escapeHtml(record.decision_year || record.source_citation_year)}</a></nav>
       <article class="judgment-detail">
         <header class="detail-header">
           <h1>${escapeHtml(displayCaseTitle(record.title_source))}</h1>
@@ -1030,10 +1076,11 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
               <div><dt>Case type</dt><dd>${escapeHtml(record.case_type || "Not stated")}</dd></div>
               <div><dt>Judges</dt><dd>${judgeLinks}</dd></div>
               ${record.source_citation_year === 2025 && bodyDocument ? `<div><dt>Authorship (SCR text)</dt><dd>${escapeHtml(judges.filter(judge => judge.is_author).map(judge => judge.name_source).join(", ") || "Not verified from the checked SCR author fields")}</dd></div>` : ''}
-              <div><dt>Bench</dt><dd>${escapeHtml(record.source_citation_year === 2025 && record.bench_size ? `${record.bench_size} judges` : record.bench_size_source || "Not stated")}</dd></div>
+              <div><dt>Bench</dt><dd>${escapeHtml(record.bench_size ? `${record.bench_size} judges` : record.bench_size_source || "Not stated")}</dd></div>
               <div><dt>Disposition</dt><dd>${escapeHtml(record.disposal_nature_source || "Not stated by the source")}</dd></div>
             </dl>
 
+            ${bodyDocument && record.bench_size && Number.parseInt(record.bench_size_source, 10) !== record.bench_size ? `<p class="source-note">The SCR search listing reports ${escapeHtml(record.bench_size_source || "no bench size")}. The bench above follows the preserved judgment text.</p>` : ""}
             ${record.source_citation_year === 2025 && bodyDocument ? '<p class="source-note">Bench order and authorship follow the preserved SCR judgment text. Where no author is identified in the checked source fields, authorship remains unverified. Search-listing markers may differ.</p>' : ''}
             ${record.body_captured_at ? `<p class="source-note">SCR text retrieved <time datetime="${escapeHtml(record.body_captured_at)}">${escapeHtml(formatDate(record.body_captured_at.slice(0,10)))}</time>.</p>` : ''}
           </aside>
@@ -1051,6 +1098,7 @@ async function judgmentDetail(slug, env, legacyRequest = null, articleReview = f
     canonical,
     robots,
     current: "judgments",
+    breadcrumbs: judgmentRecordBreadcrumbs(record, canonical),
     content,
   }), 200, robots);
 }
@@ -1061,15 +1109,17 @@ function judgePortrait(name, directory=false) {
  const small=portrait.variants[0],large=portrait.variants[1];
  return `<figure class="judge-portrait${directory?' judge-portrait-small':''}"><img src="${escapeHtml(large.path)}" srcset="${escapeHtml(small.path)} ${small.width}w, ${escapeHtml(large.path)} ${large.width}w" sizes="${directory?'72px':'(max-width: 44rem) 140px, (max-width: 60rem) 180px, 280px'}" width="${large.width}" height="${large.height}" alt="Portrait of ${escapeHtml(name)}" decoding="async" ${directory?'loading="lazy"':'loading="eager" fetchpriority="high"'}>${directory?'':`<figcaption><a href="${escapeHtml(portrait.source_url)}" rel="external">Photo: Supreme Court of India</a></figcaption>`}</figure>`;
 }
-async function judgesDirectory(env) {
- const result = await env.DB.prepare(`SELECT j.slug,p.display_name,p.role_at_retrieval,COUNT(DISTINCT CASE WHEN record.content_status='published' THEN jj.judgment_id END) AS judgment_count FROM judge_profiles p JOIN judges j ON j.id=p.judge_id LEFT JOIN judgment_judges jj ON jj.judge_id=j.id LEFT JOIN judgments record ON record.id=jj.judgment_id GROUP BY j.id ORDER BY p.appointment_date,p.display_name`).all();
- return htmlResponse(pageShell({title:`Supreme Court judges | ${SITE_NAME}`,description:'Official-source biographies and judgments in our collection.',canonical:`${SITE_ORIGIN}/judges/supreme-court`,robots:'index, follow',content:`<main id="main" tabindex="-1" class="catalog-shell"><section class="catalog-intro"><h1>Supreme Court judges</h1><p>Read official-source biographies and explore judgments in our collection.</p><p class="source-note">Current judges and former judges connected to our 2026 catalog. This is not a complete historical directory. Roles reflect the official source when retrieved.</p></section><div class="judge-directory">${(result.results||[]).map(p=>`<article class="judge-directory-item">${judgePortrait(p.display_name,true)}<div><h2><a href="/judges/supreme-court/${encodeURIComponent(p.slug)}">${escapeHtml(p.display_name)}</a></h2><p>${escapeHtml(p.role_at_retrieval)} · ${Number(p.judgment_count)} published judgments in our collection</p></div></article>`).join('')}</div></main>`}),200,'index, follow');
+async function judgesDirectory(env, localReview = false) {
+ const status = localReview ? "record.content_status IN ('validated', 'published')" : "record.content_status='published'";
+ const result = await env.DB.prepare(`SELECT j.slug,p.display_name,p.role_at_retrieval,COUNT(DISTINCT CASE WHEN ${status} THEN jj.judgment_id END) AS judgment_count FROM judge_profiles p JOIN judges j ON j.id=p.judge_id LEFT JOIN judgment_judges jj ON jj.judge_id=j.id LEFT JOIN judgments record ON record.id=jj.judgment_id GROUP BY j.id ORDER BY p.appointment_date,p.display_name`).all();
+ return htmlResponse(pageShell({title:`Supreme Court judges | ${SITE_NAME}`,description:'Official-source biographies and judgments in our collection.',canonical:`${SITE_ORIGIN}/judges/supreme-court`,robots:'index, follow',content:`<main id="main" tabindex="-1" class="catalog-shell"><section class="catalog-intro"><h1>Supreme Court judges</h1><p>Read official-source biographies and explore judgments in our collection.</p><p class="source-note">Current judges and former judges connected to our 2026 catalog. This is not a complete historical directory. Roles reflect the official source when retrieved.</p></section><div class="judge-directory">${(result.results||[]).map(p=>`<article class="judge-directory-item">${judgePortrait(p.display_name,true)}<div><h2><a href="/judges/supreme-court/${encodeURIComponent(p.slug)}">${escapeHtml(p.display_name)}</a></h2><p>${escapeHtml(p.role_at_retrieval)} · ${Number(p.judgment_count)} ${localReview ? "judgments" : "published judgments"} in our collection</p></div></article>`).join('')}</div></main>`}),200,'index, follow');
 }
 async function judgeProfile(slug,request,env) {
+ const status = isLocalArticleReview(request) ? "j.content_status IN ('validated', 'published')" : "j.content_status='published'";
  const result=await env.DB.prepare(`SELECT j.id,j.slug,j.name_source,p.* FROM judges j LEFT JOIN judge_profiles p ON p.judge_id=j.id WHERE j.slug=?1`).bind(slug).first();
  if(!result) return new Response('Judge not found',{status:404,headers:{'X-Robots-Tag':'noindex, nofollow'}});
- const counts=await env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(jj.is_author),0) AS authored FROM judgment_judges jj JOIN judgments j ON j.id=jj.judgment_id WHERE jj.judge_id=?1 AND j.content_status='published'`).bind(result.id).first();
- const judgments=await env.DB.prepare(`SELECT j.slug,j.public_id,j.decision_year,j.source_citation_year,j.title_source,j.neutral_citation,j.decision_date_iso,jj.is_author FROM judgments j JOIN judgment_judges jj ON jj.judgment_id=j.id WHERE jj.judge_id=?1 AND j.content_status='published' ORDER BY j.decision_date_iso DESC,j.id DESC LIMIT 20`).bind(result.id).all();
+ const counts=await env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(jj.is_author),0) AS authored FROM judgment_judges jj JOIN judgments j ON j.id=jj.judgment_id WHERE jj.judge_id=?1 AND ${status}`).bind(result.id).first();
+ const judgments=await env.DB.prepare(`SELECT j.slug,j.public_id,j.decision_year,j.source_citation_year,j.title_source,j.neutral_citation,j.decision_date_iso,jj.is_author FROM judgments j JOIN judgment_judges jj ON jj.judgment_id=j.id WHERE jj.judge_id=?1 AND ${status} ORDER BY j.decision_date_iso DESC,j.id DESC LIMIT 20`).bind(result.id).all();
  let paragraphs=[];if(result.biography_json){paragraphs=JSON.parse(result.biography_json);if(await sha256Text(JSON.stringify(paragraphs))!==result.biography_sha256) throw Error('Judge biography integrity mismatch');}
  const name=result.display_name||result.name_source;
  const catalogHref=`${COURT_CATALOG}?judge=${encodeURIComponent(result.slug)}`;
@@ -1077,7 +1127,6 @@ async function judgeProfile(slug,request,env) {
  const sourceNote=result.source_url?`<p class="source-note judge-source"><a href="${escapeHtml(result.source_url)}" rel="external">Official biography source</a> · Retrieved <time datetime="${escapeHtml(result.retrieved_at)}">${escapeHtml(formatDate(result.retrieved_at.slice(0,10)))}</time>. Reproduced from the Supreme Court of India; roles reflect the source when retrieved.</p>`:'';
  const collectionStats=`<dl class="judge-collection-stats"><div><dt>Bench appearances</dt><dd>${Number(counts.total)}</dd></div><div><dt>Records identify this judge as author</dt><dd>${Number(counts.authored)}</dd></div></dl>`;
  const content=`<main id="main" tabindex="-1" class="detail-shell judge-profile">
- <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/judges/supreme-court">Supreme Court judges</a></nav>
  <header class="judge-identity${judgePortrait(name)?'':' judge-identity-no-photo'}">
  ${judgePortrait(name)}
  <div class="judge-identity-content"><p class="judge-court">Supreme Court of India</p><h1>${escapeHtml(name)}</h1><p class="judge-role">${escapeHtml(result.role_at_retrieval||'Biography not yet collected')}</p>${dates}
@@ -1414,7 +1463,8 @@ function errorPage(error, pathname = "/judgments") {
     description: `The ${isHome ? "website" : "judgment catalog"} is temporarily unavailable.`,
     canonical: `${SITE_ORIGIN}${isHome ? "/" : "/judgments"}`,
     robots: "noindex, nofollow",
-    content: `<main id="main" tabindex="-1" class="message-page"><h1>The ${isHome ? "site" : "catalog"} is unavailable.</h1><p>Please try again shortly.</p><a class="read-link" href="${isHome ? "/" : "/judgments"}">Retry <span aria-hidden="true">→</span></a></main>`,
+    breadcrumbs: [breadcrumbItem("Home", "/"), breadcrumbItem(isHome ? "Site unavailable" : "Catalog unavailable", isHome ? "/" : "/judgments")],
+    content: `<main id="main" tabindex="-1" class="message-page"><h1>The ${isHome ? "site" : "catalog"} is unavailable.</h1><p>Please try again shortly.</p><a class="read-link" href="${isHome ? "/" : "/judgments"}">Retry</a></main>`,
   }), 503, "noindex, nofollow");
 }
 
@@ -1488,7 +1538,6 @@ function expansionArticleListing(articles) {
 
 function articleReader({ title, caseName, summary, byline, body, sections, caseDetails, citations, judgmentPath, provenance, adjacentArticles }) {
   return [
-    `<nav class="breadcrumbs article-breadcrumbs" aria-label="Breadcrumb"><ol><li><a class="breadcrumb-home" href="/" aria-label="Home"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/></svg></a></li><li><a href="/articles">Articles</a></li><li><span aria-current="page">${escapeHtml(caseName)}</span></li></ol></nav>`,
     `<main id="main" tabindex="-1" class="article-reader"><article>`,
     `<header><h1>${escapeHtml(title)}</h1><div class="article-byline">${byline}</div><p class="article-summary">${summary}</p></header>`,
     `<div class="article-reading-layout"><div class="article-body">${body}</div>`,
@@ -1499,14 +1548,14 @@ function articleReader({ title, caseName, summary, byline, body, sections, caseD
     judgmentPath ? [
       `<div class="article-closing"><section class="article-next-step" aria-labelledby="read-judgment"><p class="article-eyebrow">The original decision</p><h2 id="read-judgment">Go deeper into the judgment</h2><p class="article-source-intro">Read the Court’s reasoning, operative directions and the captured SCR report in full.</p><p>${escapeHtml(caseName)}</p><p class="article-case-line">${escapeHtml(citations)}</p>`,
       `${provenance ? `<p class="article-source-provenance">${provenance}</p>` : ''}`,
-      `<a class="article-source-action" href="${escapeHtml(judgmentPath)}">Read the full judgment <span aria-hidden="true">↗</span></a></section></div>`,
+      `<a class="article-source-action" href="${escapeHtml(judgmentPath)}">Read the full judgment</a></section></div>`,
     ].join('') : `<div class="article-closing"><section class="article-next-step" aria-labelledby="read-judgment"><h2 id="read-judgment">Source note</h2><p>The court records are cited by date and paragraph. Direct links are withheld to protect the privacy of people involved in this case.</p></section></div>`,
     `${adjacentArticles}</article></main>`,
   ].join('');
 }
 
 function articlePagination(previousArticle, nextArticle) {
-  return `<nav class="article-pagination" aria-label="More articles">${previousArticle?`<a rel="prev" href="${escapeHtml(previousArticle.proposed_article_path)}"><span class="article-pagination-direction"><span aria-hidden="true">←</span> Previous article</span><strong>${escapeHtml(previousArticle.title)}</strong></a>`:'<div></div>'}${nextArticle?`<a rel="next" href="${escapeHtml(nextArticle.proposed_article_path)}"><span class="article-pagination-direction">Next article <span aria-hidden="true">→</span></span><strong>${escapeHtml(nextArticle.title)}</strong></a>`:''}</nav>`;
+  return `<nav class="article-pagination" aria-label="More articles">${previousArticle?`<a rel="prev" href="${escapeHtml(previousArticle.proposed_article_path)}"><span class="article-pagination-direction">Previous article</span><strong>${escapeHtml(previousArticle.title)}</strong></a>`:'<div></div>'}${nextArticle?`<a rel="next" href="${escapeHtml(nextArticle.proposed_article_path)}"><span class="article-pagination-direction">Next article</span><strong>${escapeHtml(nextArticle.title)}</strong></a>`:''}</nav>`;
 }
 
 function expansionArticleDetail(url, article, index) {
@@ -1577,7 +1626,7 @@ function articleReviewPage(url) {
     const articlePosition=visibleArticles.findIndex(item=>item.id===a.id);
     const previousArticle=visibleArticles[articlePosition-1];
     const nextArticle=visibleArticles[articlePosition+1];
-    const adjacentArticles=`<nav class="article-pagination" aria-label="More articles">${previousArticle?`<a rel="prev" href="${escapeHtml(previousArticle.proposed_article_path)}"><span class="article-pagination-direction"><span aria-hidden="true">←</span> Previous article</span><strong>${escapeHtml(previousArticle.title)}</strong></a>`:'<div></div>'}${nextArticle?`<a rel="next" href="${escapeHtml(nextArticle.proposed_article_path)}"><span class="article-pagination-direction">Next article <span aria-hidden="true">→</span></span><strong>${escapeHtml(nextArticle.title)}</strong></a>`:''}</nav>`;
+    const adjacentArticles=`<nav class="article-pagination" aria-label="More articles">${previousArticle?`<a rel="prev" href="${escapeHtml(previousArticle.proposed_article_path)}"><span class="article-pagination-direction">Previous article</span><strong>${escapeHtml(previousArticle.title)}</strong></a>`:'<div></div>'}${nextArticle?`<a rel="next" href="${escapeHtml(nextArticle.proposed_article_path)}"><span class="article-pagination-direction">Next article</span><strong>${escapeHtml(nextArticle.title)}</strong></a>`:''}</nav>`;
     const prose=text=>{
       let output=escapeHtml(text);
       if(a.officialSource?.url) output=output.replace(/\((N\. Kotiswar Singh, J\., concurring, paragraphs? [^()]+?; official judgment PDF, page (\d+)\.)\)/giu,(match,reference,page)=>`(<a class="article-paragraph-reference" href="${escapeHtml(a.officialSource.url)}#page=${page}" rel="external">${reference}</a>)`);
@@ -1585,12 +1634,12 @@ function articleReviewPage(url) {
       return output.replace(/\((?:Judgment, )?[Pp]aragraphs?[^)]*\)/g,ref=>`<a class="article-paragraph-reference" href="${escapeHtml(m.judgment_path)}#judgment">${ref}</a>`);
     };
     const sections=[['case-details','Case at a glance'],...a.sections.map(([h],i)=>[`section-${i+1}`,h]),...(a.officialFollowup?[['official-followup',a.officialFollowup.title]]:[]),...(a.officialSource?[['official-source',a.officialSource.title]]:[]),...(a.source_note?[['source-discrepancy',a.source_note.title]]:[]),['question','A question this judgment answers'],['appearances','Lawyers and appearances'],['origin','Procedural origin']];
-  content=`<nav class="breadcrumbs article-breadcrumbs" aria-label="Breadcrumb"><ol><li><a class="breadcrumb-home" href="/" aria-label="Home"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/></svg></a></li><li><a href="/articles">Articles</a></li><li><span aria-current="page">${escapeHtml(m.case_name)}</span></li></ol></nav><main id="main" tabindex="-1" class="article-reader"><article><header><h1>${escapeHtml(a.title)}</h1><div class="article-byline"><p>By <a class="article-author" href="/authors/yashodhan-deshmukh">${escapeHtml(a.human_author || "Yashodhan Deshmukh")}</a></p><p>Published <time datetime="${RELEASE_DATE}">${escapeHtml(formatDate(RELEASE_DATE))}</time></p>${a.updated_at?`<p>Updated <time datetime="${escapeHtml(a.updated_at)}">${escapeHtml(formatDate(a.updated_at))}</time></p>`:''}</div><p class="article-publication-disclosure">AI-assisted explanation. No independent human legal review has been performed. The identified main-case docket was checked on ${escapeHtml(formatDate(RELEASE_DATE))}; separate proceedings and implementation may not be reflected. The artwork is symbolic and AI-generated, not evidence or a photograph. This article is general information, not legal advice; consult the linked official source.</p><p class="article-summary">${prose(a.answer)}</p></header><div class="article-reading-layout"><div class="article-body">${articleArtwork(a.id,false,m.case_name,true)}${a.sections.map(([h,p],i)=>`<section aria-labelledby="section-${i+1}"><h2 id="section-${i+1}" tabindex="-1">${escapeHtml(h)}</h2><p>${prose(p)}</p></section>`).join('')}${a.officialFollowup?`<section aria-labelledby="official-followup"><h2 id="official-followup" tabindex="-1">${escapeHtml(a.officialFollowup.title)}</h2><p>${escapeHtml(a.officialFollowup.text)}</p><p><a href="${escapeHtml(a.officialFollowup.url)}" rel="external">${escapeHtml(a.officialFollowup.link_label)}</a></p></section>`:''}${a.officialSource?`<section aria-labelledby="official-source"><h2 id="official-source" tabindex="-1">${escapeHtml(a.officialSource.title)}</h2><p>${escapeHtml(a.officialSource.text)}</p><p><a href="${escapeHtml(a.officialSource.url)}" rel="external">${escapeHtml(a.officialSource.link_label)}</a></p><ul>${a.officialSource.paragraph_pages.map(item=>`<li><a href="${escapeHtml(a.officialSource.url)}#page=${item.page}" rel="external">${escapeHtml(item.label)}</a></li>`).join('')}</ul></section>`:''}${a.source_note?`<section aria-labelledby="source-discrepancy"><h2 id="source-discrepancy" tabindex="-1">${escapeHtml(a.source_note.title)}</h2><p>${escapeHtml(a.source_note.text)}</p><p><a href="${escapeHtml(a.source_note.url)}" rel="external">${escapeHtml(a.source_note.link_label)}</a></p></section>`:''}<section aria-labelledby="question"><h2 id="question" tabindex="-1">A question this judgment answers</h2><h3>${escapeHtml(a.question)}</h3><p>${prose(a.reply)}</p></section><section aria-labelledby="appearances"><h2 id="appearances" tabindex="-1">Lawyers and appearances recorded by SCR</h2><p>The following retains the source’s grouping and designations. It does not establish each lawyer’s role in every connected proceeding.</p><ul>${m.appearances.map(p=>`<li>${escapeHtml(p)}</li>`).join('')||'<li>No separate appearance list in this capture.</li>'}</ul></section><section aria-labelledby="origin"><h2 id="origin" tabindex="-1">Procedural origin recorded by SCR</h2>${m.origin.map(p=>`<p>${escapeHtml(p)}</p>`).join('')||'<p>Not separately recorded.</p>'}</section></div><aside class="article-sidebar" aria-label="Article navigation and case details"><nav class="article-contents" aria-label="In this article"><h2>In this article</h2><ol>${sections.map(([id,h])=>`<li><a href="#${id}">${escapeHtml(h)}</a></li>`).join('')}</ol></nav><section aria-labelledby="case-details"><h2 id="case-details" tabindex="-1">Case at a glance</h2><dl class="article-case-details">${[['Case',m.case_name],['Citations',m.citations.join(' · ')],['Court',m.court],['Judgment delivered',formatDate(m.decision_date)],['Case numbers',m.case_numbers.join('; ')],['Bench as recorded',m.bench.join('; ')],['Judgment author as recorded',m.judgment_author.join('; ')||'Not separately identified in the captured author field'],['Acts and rules listed by SCR',m.acts_listed_by_scr.join('; ')||'Not separately listed in this capture']].map(([k,v])=>`<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl></section></aside></div><div class="article-closing"><section class="article-next-step" aria-labelledby="read-judgment"><p class="article-eyebrow">The original decision</p><h2 id="read-judgment">Go deeper into the judgment</h2><p class="article-source-intro">Read the Court’s reasoning, operative directions and the captured SCR report in full.</p><p>${escapeHtml(m.case_name)}</p><p class="article-case-line">${escapeHtml(m.citations.join(" · "))}</p><p class="article-source-provenance"><a href="${escapeHtml(m.source_url)}" rel="external">Official SCR source</a> · Source retrieved <time datetime="${escapeHtml(m.source_retrieved_at)}">${escapeHtml(formatDate(m.source_retrieved_at.slice(0,10)))}</time></p><a class="article-source-action" href="${escapeHtml(m.judgment_path)}">Read the full judgment <span aria-hidden="true">↗</span></a></section></div>${adjacentArticles}</article></main>`;
+  content=`<main id="main" tabindex="-1" class="article-reader"><article><header><h1>${escapeHtml(a.title)}</h1><div class="article-byline"><p>By <a class="article-author" href="/authors/yashodhan-deshmukh">${escapeHtml(a.human_author || "Yashodhan Deshmukh")}</a></p><p>Published <time datetime="${RELEASE_DATE}">${escapeHtml(formatDate(RELEASE_DATE))}</time></p>${a.updated_at?`<p>Updated <time datetime="${escapeHtml(a.updated_at)}">${escapeHtml(formatDate(a.updated_at))}</time></p>`:''}</div><p class="article-publication-disclosure">AI-assisted explanation. No independent human legal review has been performed. The identified main-case docket was checked on ${escapeHtml(formatDate(RELEASE_DATE))}; separate proceedings and implementation may not be reflected. The artwork is symbolic and AI-generated, not evidence or a photograph. This article is general information, not legal advice; consult the linked official source.</p><p class="article-summary">${prose(a.answer)}</p></header><div class="article-reading-layout"><div class="article-body">${articleArtwork(a.id,false,m.case_name,true)}${a.sections.map(([h,p],i)=>`<section aria-labelledby="section-${i+1}"><h2 id="section-${i+1}" tabindex="-1">${escapeHtml(h)}</h2><p>${prose(p)}</p></section>`).join('')}${a.officialFollowup?`<section aria-labelledby="official-followup"><h2 id="official-followup" tabindex="-1">${escapeHtml(a.officialFollowup.title)}</h2><p>${escapeHtml(a.officialFollowup.text)}</p><p><a href="${escapeHtml(a.officialFollowup.url)}" rel="external">${escapeHtml(a.officialFollowup.link_label)}</a></p></section>`:''}${a.officialSource?`<section aria-labelledby="official-source"><h2 id="official-source" tabindex="-1">${escapeHtml(a.officialSource.title)}</h2><p>${escapeHtml(a.officialSource.text)}</p><p><a href="${escapeHtml(a.officialSource.url)}" rel="external">${escapeHtml(a.officialSource.link_label)}</a></p><ul>${a.officialSource.paragraph_pages.map(item=>`<li><a href="${escapeHtml(a.officialSource.url)}#page=${item.page}" rel="external">${escapeHtml(item.label)}</a></li>`).join('')}</ul></section>`:''}${a.source_note?`<section aria-labelledby="source-discrepancy"><h2 id="source-discrepancy" tabindex="-1">${escapeHtml(a.source_note.title)}</h2><p>${escapeHtml(a.source_note.text)}</p><p><a href="${escapeHtml(a.source_note.url)}" rel="external">${escapeHtml(a.source_note.link_label)}</a></p></section>`:''}<section aria-labelledby="question"><h2 id="question" tabindex="-1">A question this judgment answers</h2><h3>${escapeHtml(a.question)}</h3><p>${prose(a.reply)}</p></section><section aria-labelledby="appearances"><h2 id="appearances" tabindex="-1">Lawyers and appearances recorded by SCR</h2><p>The following retains the source’s grouping and designations. It does not establish each lawyer’s role in every connected proceeding.</p><ul>${m.appearances.map(p=>`<li>${escapeHtml(p)}</li>`).join('')||'<li>No separate appearance list in this capture.</li>'}</ul></section><section aria-labelledby="origin"><h2 id="origin" tabindex="-1">Procedural origin recorded by SCR</h2>${m.origin.map(p=>`<p>${escapeHtml(p)}</p>`).join('')||'<p>Not separately recorded.</p>'}</section></div><aside class="article-sidebar" aria-label="Article navigation and case details"><nav class="article-contents" aria-label="In this article"><h2>In this article</h2><ol>${sections.map(([id,h])=>`<li><a href="#${id}">${escapeHtml(h)}</a></li>`).join('')}</ol></nav><section aria-labelledby="case-details"><h2 id="case-details" tabindex="-1">Case at a glance</h2><dl class="article-case-details">${[['Case',m.case_name],['Citations',m.citations.join(' · ')],['Court',m.court],['Judgment delivered',formatDate(m.decision_date)],['Case numbers',m.case_numbers.join('; ')],['Bench as recorded',m.bench.join('; ')],['Judgment author as recorded',m.judgment_author.join('; ')||'Not separately identified in the captured author field'],['Acts and rules listed by SCR',m.acts_listed_by_scr.join('; ')||'Not separately listed in this capture']].map(([k,v])=>`<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl></section></aside></div><div class="article-closing"><section class="article-next-step" aria-labelledby="read-judgment"><p class="article-eyebrow">The original decision</p><h2 id="read-judgment">Go deeper into the judgment</h2><p class="article-source-intro">Read the Court’s reasoning, operative directions and the captured SCR report in full.</p><p>${escapeHtml(m.case_name)}</p><p class="article-case-line">${escapeHtml(m.citations.join(" · "))}</p><p class="article-source-provenance"><a href="${escapeHtml(m.source_url)}" rel="external">Official SCR source</a> · Source retrieved <time datetime="${escapeHtml(m.source_retrieved_at)}">${escapeHtml(formatDate(m.source_retrieved_at.slice(0,10)))}</time></p><a class="article-source-action" href="${escapeHtml(m.judgment_path)}">Read the full judgment</a></section></div>${adjacentArticles}</article></main>`;
   }
   const isLocalReview=isLocalArticleReview(new Request(url));
   const articleForSchema=index?undefined:{...article,published_at:RELEASE_DATE};
   const robots=isLocalReview?'noindex, nofollow':'index, follow';
-  const response=htmlResponse(pageShell({title:`${index?'Articles':article.title} | ${SITE_NAME}`,description:index?`Explore ${visibleArticles.length + articleExpansion.length} explainers for Supreme Court judgments in our collection.`:article.description,canonical:`${SITE_ORIGIN}${index?'/articles':article.proposed_article_path}`,robots,content,article:articleForSchema,image:index?undefined:articleImages[article.id],breadcrumbs:index?[]:[{name:'Home',url:SITE_ORIGIN+'/'},{name:'Articles',url:SITE_ORIGIN+'/articles'},{name:article.metadata.case_name,url:`${SITE_ORIGIN}${article.proposed_article_path}`}]}),200,robots);
+  const response=htmlResponse(pageShell({title:`${index?'Articles':article.title} | ${SITE_NAME}`,description:index?`Explore ${visibleArticles.length + articleExpansion.length} explainers for Supreme Court judgments in our collection.`:article.description,canonical:`${SITE_ORIGIN}${index?'/articles':article.proposed_article_path}`,robots,content,article:articleForSchema,image:index?undefined:articleImages[article.id],breadcrumbLabel:index?'Articles':article.title}),200,robots);
   if(isLocalReview) response.headers.set('cache-control','no-store');
   return response;
 }
@@ -1617,7 +1666,7 @@ function publicationReviewPage(url) {
     const contents=`<nav class="publication-contents policy-jump-links" aria-label="In this policy"><h2>In this policy</h2><ol>${editorialPolicySections.map(([id,h])=>`<li><a href="#${id}">${escapeHtml(h)}</a></li>`).join('')}</ol></nav>`;
     body=body.replace('<div class="publication-layout">',contents+'<div class="publication-layout">').replace(/<nav class="publication-contents" aria-label="In this policy">.*?<\/nav>/,'<h2>Questions or corrections?</h2><p>For factual errors, attribution problems or source discrepancies, '+(correctionsEmail?`email <a href="mailto:${escapeHtml(correctionsEmail)}">${escapeHtml(correctionsEmail)}</a>.`:'visit our corrections page.')+'</p><p><a href="/corrections">What to include in your report</a></p>');
   }
-  const content=`<nav class="breadcrumbs publication-breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">${escapeHtml(title)}</span></nav><main id="main" tabindex="-1" class="publication-page">${body}</main>`;
+  const content=`<main id="main" tabindex="-1" class="publication-page">${body}</main>`;
   const isLocalReview=isLocalArticleReview(new Request(url));
   const robots=isLocalReview?'noindex, nofollow':'index, follow';
   const response=htmlResponse(pageShell({title:`${title} | ${SITE_NAME}`,description,canonical:SITE_ORIGIN+url.pathname,robots,content,person:isAuthor?{name:authorProfile.name,description:authorProfile.bio}:undefined,breadcrumbs:[{name:'Home',url:SITE_ORIGIN+'/'},{name:title,url:SITE_ORIGIN+url.pathname}]}),200,robots);
@@ -1641,7 +1690,7 @@ export default {
       } else if (readable && url.pathname === "/") {
         response = await homePage(env, isLocalArticleReview(request));
       } else if (readable && url.pathname === '/judges/supreme-court') {
-        response = await judgesDirectory(env);
+        response = await judgesDirectory(env, isLocalArticleReview(request));
       } else if (readable && /^\/judges\/supreme-court\/[^/]+$/.test(url.pathname)) {
         response = await judgeProfile(decodeURIComponent(url.pathname.split('/').at(-1)),request,env);
       } else if (readable && /^\/judgments\/pdf\/[a-z0-9]{8}$/.test(url.pathname)) {
@@ -1684,10 +1733,6 @@ export default {
       if (readable && response.status === 404 && !url.pathname.startsWith('/api/')
           && (!/\.[a-z0-9]+$/i.test(url.pathname) || /\.html?$/i.test(url.pathname) || request.headers.get('accept')?.includes('text/html'))) {
         response = notFoundPage(url);
-      }
-      if (response.status !== 404 && isLocalArticleReview(request) && response.headers.get('content-type')?.includes('text/html')) {
-        const html = (await response.text()).replace('About the publication</a></nav>', 'About the publication</a><a href="/editorial-policy">Editorial policy</a><a href="/corrections">Corrections</a></nav>').replaceAll('<a href="/judges/supreme-court">Judges</a>', '<a href="/articles">Articles</a><a href="/judges/supreme-court">Judges</a>');
-        response = new Response(html, {status:response.status,headers:response.headers});
       }
       return request.method === "HEAD" ? bodyless(response) : response;
     } catch (error) {
