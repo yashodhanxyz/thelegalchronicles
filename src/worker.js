@@ -1,3 +1,4 @@
+import { archiveFacetKey, readArchiveFacets, writeArchiveFacets, archivePageKey, readArchivePage, writeArchivePage } from './archive-cache.js';
 import { judgmentParagraphAnchors } from './judgment-paragraphs.js';
 import { articleCitationTokens } from './article-citations.js';
 import { articleParagraphTargets } from './data/article-paragraph-targets.generated.js';
@@ -756,7 +757,7 @@ async function judgmentArchive(request, env, year) {
   return htmlResponse(pageShell({ title: `${title} | ${SITE_NAME}`, description: `Browse Supreme Court Reports judgments by ${year ? 'month in ' + year : 'year'}.`, canonical: SITE_ORIGIN + path, robots, current: 'judgments', content }), 200, robots);
 }
 
-async function listJudgments(request, env, year, month) {
+async function listJudgments(request, env, year, month, ctx) {
   const url = new URL(request.url);
   const catalogPath = year ? archiveYearPath(year) + (month ? '/' + month : '') : JUDGMENTS_ARCHIVE;
   const periodTitle = month ? `${MONTH_NAMES[Number(month) - 1]} ${year}` : year || '';
@@ -770,21 +771,25 @@ async function listJudgments(request, env, year, month) {
   const likeQuery = `%${q}%`;
 
   const publicationFilter = archivePublicationFilter(localReview);
-  const where = `
-    j.source_system = 'scr'
-    ${archiveDateFilter(year, month)}
-    ${publicationFilter}
-    AND (?1 = '' OR j.title_source LIKE ?2 OR j.neutral_citation LIKE ?2 OR j.scr_citation LIKE ?2 OR j.case_number_source LIKE ?2)
-    AND (?3 = '' OR j.case_type = ?3)
-    AND (?4 = '' OR EXISTS (
+  const bindings = [];
+  const bind = value => `?${bindings.push(value)}`;
+  const conditions = [`j.source_system = 'scr' ${archiveDateFilter(year, month)} ${publicationFilter}`];
+  if (q) {
+    const param = bind(likeQuery);
+    conditions.push(`(j.title_source LIKE ${param} OR j.neutral_citation LIKE ${param} OR j.scr_citation LIKE ${param} OR j.case_number_source LIKE ${param})`);
+  }
+  if (caseType) conditions.push(`j.case_type = ${bind(caseType)}`);
+  if (judge) conditions.push(`EXISTS (
       SELECT 1
       FROM judgment_judges AS jj
       JOIN judges AS judge ON judge.id = jj.judge_id
-      WHERE jj.judgment_id = j.id AND judge.slug = ?4
-    ))
-  `;
-  const bindings = [q, likeQuery, caseType, judge];
-  const [recordsResult, countResult, caseTypesResult, judgesResult] = await env.DB.batch([
+      WHERE jj.judgment_id = j.id AND judge.slug = ${bind(judge)}
+    )`);
+  const where = conditions.join(' AND ');
+  const cache = globalThis.caches?.default;
+  const facetKey = archiveFacetKey(request, year, month);
+  const cached = await readArchiveFacets(cache, facetKey);
+  const queries = [
     env.DB.prepare(`
       SELECT
         j.slug, j.public_id, j.decision_year, j.source_citation_year, j.title_source, j.scr_citation, j.neutral_citation,
@@ -794,10 +799,12 @@ async function listJudgments(request, env, year, month) {
       FROM judgments AS j
       WHERE ${where}
       ORDER BY j.decision_date_iso DESC, j.id DESC
-      LIMIT ?5 OFFSET ?6
+      LIMIT ?${bindings.length + 1} OFFSET ?${bindings.length + 2}
     `).bind(...bindings, PAGE_SIZE, offset),
     env.DB.prepare(`SELECT COUNT(*) AS total FROM judgments AS j WHERE ${where}`)
       .bind(...bindings),
+  ];
+  if (!cached) queries.push(
     env.DB.prepare(`
       SELECT case_type, COUNT(*) AS records
       FROM judgments AS j
@@ -814,7 +821,15 @@ async function listJudgments(request, env, year, month) {
       GROUP BY judge.id
       ORDER BY records DESC, judge.name_normalized
     `),
-  ]);
+  );
+  const [recordsResult, countResult, freshCaseTypes, freshJudges] = await env.DB.batch(queries);
+  const caseTypesResult = cached?.caseTypes || freshCaseTypes;
+  const judgesResult = cached?.judges || freshJudges;
+  if (!cached && cache && facetKey) {
+    const write = writeArchiveFacets(cache, facetKey, caseTypesResult, judgesResult);
+    if (ctx?.waitUntil) ctx.waitUntil(write);
+    else await write;
+  }
 
   const records = recordsResult.results || [];
   const total = Number(countResult.results?.[0]?.total || 0);
@@ -1680,7 +1695,7 @@ function publicationReviewPage(url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
       const readable = request.method === "GET" || request.method === "HEAD";
@@ -1688,6 +1703,19 @@ export default {
       if (readable && ['thelegalchronicles.com','www.thelegalchronicles.com'].includes(url.hostname) && (url.protocol !== 'https:' || url.hostname !== 'thelegalchronicles.com')) {
         const destination = new URL(url); destination.protocol='https:'; destination.hostname='thelegalchronicles.com'; destination.port='';
         return Response.redirect(destination.href,308);
+      }
+      const cache = globalThis.caches?.default;
+      const pageKey = archivePageKey(request);
+      const cachedPage = await readArchivePage(cache, pageKey);
+      if (cachedPage) {
+        const hit = new Response(cachedPage.body, cachedPage);
+        hit.headers.set('x-tlc-cache', 'hit');
+        return request.method === "HEAD" ? bodyless(hit) : hit;
+      }
+      if (url.pathname.startsWith('/__tlc-internal-cache/')) {
+        const missing = notFoundPage(url);
+        missing.headers.set('cache-control', 'no-store');
+        return request.method === 'HEAD' ? bodyless(missing) : missing;
       }
       if (readable && (url.pathname.startsWith('/authors/') || ['/editorial-policy','/corrections'].includes(url.pathname))) {
         response=publicationReviewPage(url);
@@ -1704,13 +1732,13 @@ export default {
       } else if (readable && /^\/judgments\/supreme-court\/\d{4}(?:\/(?:0[1-9]|1[0-2]))?\/?$/.test(url.pathname)) {
         const [, , , year, month] = url.pathname.replace(/\/$/, '').split('/');
         const hasListQuery = ['view', 'q', 'case_type', 'judge', 'page'].some(key => url.searchParams.has(key));
-        response = month || hasListQuery ? await listJudgments(request, env, year, month) : await judgmentArchive(request, env, year);
+        response = month || hasListQuery ? await listJudgments(request, env, year, month, ctx) : await judgmentArchive(request, env, year);
       } else if (readable && /^\/judgments\/supreme-court\/\d{4}\/[^/]+-[a-z0-9]{8}\/?$/.test(url.pathname)) {
         const parts = url.pathname.replace(/\/$/, '').split('/');
         response = await canonicalJudgment(request, env, parts[4].slice(-8), parts[3]);
       } else if (readable && (url.pathname === "/judgments" || url.pathname === "/judgments/")) {
         const hasListQuery = ['view', 'q', 'case_type', 'judge', 'page'].some(key => url.searchParams.has(key));
-        response = hasListQuery ? await listJudgments(request, env) : await judgmentArchive(request, env);
+        response = hasListQuery ? await listJudgments(request, env, undefined, undefined, ctx) : await judgmentArchive(request, env);
       } else if (readable && /^\/judgments\/[^/]+\/split$/.test(url.pathname)) {
         const slug = decodeURIComponent(url.pathname.slice("/judgments/".length, -"/split".length));
         response = await judgmentDetail(slug, env, request);
@@ -1740,15 +1768,30 @@ export default {
           && (!/\.[a-z0-9]+$/i.test(url.pathname) || /\.html?$/i.test(url.pathname) || request.headers.get('accept')?.includes('text/html'))) {
         response = notFoundPage(url);
       }
+      if (pageKey && response.status >= 400) {
+        response = new Response(response.body, response);
+        response.headers.set('cache-control', 'no-store');
+      }
+      if (pageKey && response.status === 200 && !/noindex/.test(response.headers.get('x-robots-tag') || '')) {
+        response.headers.set('cache-control', 'public, max-age=60, s-maxage=60');
+        response.headers.set('x-tlc-cache', 'miss');
+      }
+      if (request.method === 'GET' && cache && pageKey && response.status === 200) {
+        const write = writeArchivePage(cache, pageKey, response.clone());
+        if (ctx?.waitUntil) ctx.waitUntil(write);
+        else await write;
+      }
       return request.method === "HEAD" ? bodyless(response) : response;
     } catch (error) {
       if (error instanceof URIError && ["GET", "HEAD"].includes(request.method) && !url.pathname.startsWith("/api/")) {
         const response = notFoundPage(url);
+        response.headers.set('cache-control', 'no-store');
         return request.method === "HEAD" ? bodyless(response) : response;
       }
       const response = url.pathname.startsWith("/api/")
         ? jsonResponse({ error: "Catalog temporarily unavailable" }, 503)
         : errorPage(error, url.pathname);
+      response.headers.set('cache-control', 'no-store');
       console.error("Catalog request error", error);
       return request.method === "HEAD" ? bodyless(response) : response;
     }
