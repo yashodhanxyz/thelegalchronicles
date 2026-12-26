@@ -13,6 +13,9 @@ assert hashlib.sha256((directory/'review.json').read_bytes()).hexdigest() == man
 records = [json.loads(line) for line in (directory/'inventory.ndjson').read_text().splitlines()]
 assert len(records) == manifest['records'] == review['candidates']
 connection = sqlite3.connect(path)
+# Historical SQL batches may replay raw chunks over a compressed identity.
+if any(c[1]=='storage_codec' for c in connection.execute('PRAGMA table_info(judgment_body_documents)')):
+    assert not connection.execute("SELECT 1 FROM judgment_body_documents WHERE storage_codec='gzip' LIMIT 1").fetchone(), 'Historical reviewed import is not safe for a compressed database; regenerate and verify objects first.'
 backup_path = pathlib.Path('/private/tmp') / ('tlc-before-reviewed-2025-' + str(time.time_ns()) + '.sqlite')
 backup = sqlite3.connect(backup_path)
 backup_path.chmod(0o600)

@@ -11,8 +11,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "the-legal-chronicles",
-      "database_id": "40517325-7c48-4fb9-80ac-cb47a1473a8b",
+      "database_name": "the-legal-chronicles-compressed",
+      "database_id": "b8516302-62b6-4353-a3c6-bfb91a33a204",
       "migrations_dir": "db/migrations"
     }
   ]

@@ -1,3 +1,4 @@
+import { decodeBodyRows } from './body-codec.js';
 import { archiveFacetKey, readArchiveFacets, writeArchiveFacets, archivePageKey, readArchivePage, writeArchivePage } from './archive-cache.js';
 import { judgmentParagraphAnchors } from './judgment-paragraphs.js';
 import { articleCitationTokens } from './article-citations.js';
@@ -452,22 +453,11 @@ async function loadRenderDocument(record, env) {
   let body;
   if (record.body_storage === "d1") {
     const result = await env.DB.prepare(`
-      SELECT d.byte_count, d.chunk_count, c.chunk_index, c.payload_base64
+      SELECT d.*, c.chunk_index, c.payload_base64
       FROM judgment_body_documents d JOIN judgment_body_chunks c ON c.document_sha256 = d.sha256
       WHERE d.sha256 = ?1 AND d.kind = 'render' ORDER BY c.chunk_index
     `).bind(record.body_render_sha256).all();
-    const rows = result.results || [];
-    if (!rows.length || rows.length !== rows[0].chunk_count) throw new Error("Incomplete D1 judgment body");
-    const bytes = new Uint8Array(rows[0].byte_count);
-    let offset = 0;
-    for (const [index, row] of rows.entries()) {
-      if (row.chunk_index !== index || row.byte_count !== bytes.length || row.chunk_count !== rows.length) throw new Error("Invalid D1 body chunk sequence");
-      const chunk = Uint8Array.from(atob(row.payload_base64), (character) => character.charCodeAt(0));
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
-    if (offset !== bytes.length) throw new Error("D1 body byte count mismatch");
-    body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    body = await decodeBodyRows(result.results || []);
   } else {
   if (!record.body_render_r2_key || !record.body_render_sha256 || !env.JUDGMENT_BODIES) {
     throw new Error(`Validated body storage is unavailable for ${record.slug}`);
