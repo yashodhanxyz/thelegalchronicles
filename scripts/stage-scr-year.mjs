@@ -42,7 +42,7 @@ for(const capture of bytes.toString().trim().split('\n').map(JSON.parse)){
  for(const [kind,content] of [['source',capture.network.responseText],['render',transformed.renderJson]]){
   const b=Buffer.from(content),sha=hash(b),count=Math.ceil(b.length/24000);
   const sql=[`INSERT OR IGNORE INTO judgment_body_documents(sha256,kind,byte_count,chunk_count) VALUES(${quote(sha)},${quote(kind)},${b.length},${count});`];
-  for(let i=0;i<count;i++)sql.push(`INSERT OR IGNORE INTO judgment_body_chunks(document_sha256,chunk_index,payload_base64) VALUES(${quote(sha)},${i},${quote(b.subarray(i*24000,(i+1)*24000).toString('base64'))});`);
+  for(let i=0;i<count;i++)sql.push(`INSERT OR IGNORE INTO judgment_body_chunks(document_sha256,chunk_index,payload_base64) SELECT ${quote(sha)},${i},${quote(b.subarray(i*24000,(i+1)*24000).toString('base64'))} WHERE EXISTS (SELECT 1 FROM judgment_body_documents WHERE sha256=${quote(sha)} AND chunk_count=${count});`);
   const length=sql.reduce((n,s)=>n+Buffer.byteLength(s),0);if(size+length>4000000)await flush();statements.push(...sql);size+=length;
  }
  normalized.push({...r,position:normalized.length+1});

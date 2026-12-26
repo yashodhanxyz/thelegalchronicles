@@ -4,6 +4,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {parse} from 'parse5';
 import worker from '../src/worker.js';
+import {decodeBodyRows} from '../src/body-codec.js';
 const path=process.argv[2];assert.ok(path?.startsWith('/private/tmp/'),'Pass a disposable publication-simulation database in /private/tmp');
 const database=new DatabaseSync(path,{readOnly:true});
 const DB={prepare(sql){let bindings=[];return {bind(...values){bindings=values;return this;},async all(){return {results:database.prepare(sql).all(...bindings)};},async first(){return database.prepare(sql).get(...bindings)||null;}};},async batch(statements){return Promise.all(statements.map(s=>s.all()));}};
@@ -32,8 +33,8 @@ for(const row of rows){
    for(const child of n.childNodes||[])visit(child);
   }
   visit(tree);assert.ok(reading);for(const target of references)assert.ok(ids.has(target),`Missing anchor target ${target}`);links+=references.length;
-  const chunks=database.prepare('SELECT payload_base64 FROM judgment_body_chunks WHERE document_sha256=? ORDER BY chunk_index').all(row.body_render_sha256);
-  const document=JSON.parse(Buffer.concat(chunks.map(c=>Buffer.from(c.payload_base64,'base64'))).toString());
+  const chunks=database.prepare('SELECT d.*, c.chunk_index, c.payload_base64 FROM judgment_body_documents d JOIN judgment_body_chunks c ON c.document_sha256=d.sha256 WHERE d.sha256=? ORDER BY c.chunk_index').all(row.body_render_sha256);
+  const document=JSON.parse(await decodeBodyRows(chunks));
   assert.equal(compact(text(reading)),compact(document.blocks.filter(b=>b.type!=='rule').map(b=>b.text).join('')),'Rendered legal text differs');
   assert.ok(html.includes('Bench order and authorship follow the preserved SCR judgment text.'));
   assert.ok(html.includes('SCR text retrieved'));
